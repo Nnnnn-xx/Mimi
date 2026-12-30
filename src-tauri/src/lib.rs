@@ -205,6 +205,22 @@ pub fn run() {
                 session: Arc::clone(&session),
                 overlay: Arc::clone(&overlay),
             });
+            let tinyasr_base = if is_ui_test {
+                std::env::var_os("MIMI_UI_TEST_PREFERENCES_DIR")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::env::temp_dir().join("mimi-ui-test-tinyasr"))
+            } else {
+                app.path().app_data_dir().unwrap_or_default()
+            };
+            let tinyasr_root = commands::tinyasr::storage_root(tinyasr_base);
+            crate::tinyasr::initialize_packs(tinyasr_root)?;
+            if let Some(manager) = crate::tinyasr::packs_manager() {
+                let event_app = app_handle.clone();
+                manager.set_listener(Some(move |event| {
+                    use tauri::Emitter;
+                    let _ = event_app.emit("tinyasr-pack", event);
+                }));
+            }
             app.manage(windows::OverlayControlState::default());
             app.manage(windows::OverlayControlHost::detect());
             app.manage(windows::OverlayPresentationState::default());
@@ -407,6 +423,9 @@ pub fn run() {
             commands::apple_resources::get_apple_speech_support,
             commands::apple_resources::prepare_apple_speech_language,
             commands::tinyasr::get_tinyasr_support,
+            commands::tinyasr::prepare_tinyasr_pack,
+            commands::tinyasr::cancel_tinyasr_pack_download,
+            commands::tinyasr::delete_tinyasr_pack,
             commands::apple_resources::get_apple_translation_support,
             commands::apple_resources::get_apple_translation_status,
             commands::apple_resources::prepare_apple_translation_languages,

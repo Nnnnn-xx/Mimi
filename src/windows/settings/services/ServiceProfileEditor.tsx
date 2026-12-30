@@ -355,6 +355,7 @@ export function ServiceProfileEditor({
               resourceRefreshDisabled={actionPending}
               languageChangesDisabled={selectionDisabled}
               onRetry={tinyAsr.refresh}
+              onPrepared={tinyAsr.update}
               onBusyChange={(busy) => onPrepareResourceBusyChange(profile.id, busy)}
               onNativeTranslationBusyChange={onNativeTranslationBusyChange}
               onNativeTranslationPrepared={() => onNativeTranslationPrepared(profile.id)}

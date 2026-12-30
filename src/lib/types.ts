@@ -379,12 +379,26 @@ export interface TinyAsrLanguage {
   status: TinyAsrPackStatus;
   installed: boolean;
   downloading: boolean;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  host?: string;
+  error?: string;
 }
 
 export interface TinyAsrSupport {
   available: boolean;
   revision: number;
   languages: TinyAsrLanguage[];
+}
+
+export interface TinyAsrPackEvent {
+  packId: string;
+  status: TinyAsrPackStatus;
+  downloadedBytes: number;
+  totalBytes: number;
+  host?: string;
+  error?: string;
+  revision: number;
 }
 
 export interface AppleTranslationSupport {

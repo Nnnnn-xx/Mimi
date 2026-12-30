@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getTinyAsrSupport } from "../../../../../lib/ipc";
+import { getTinyAsrSupport, listenTinyAsrPack } from "../../../../../lib/ipc";
 import { I18N } from "../../../../../lib/i18n";
 import { activeServiceProfile } from "../../../../../lib/providers/providerCapabilities";
 import { useStore } from "../../../../../lib/store";
-import type { SettingsSnapshot, TinyAsrSupport } from "../../../../../lib/types";
+import type { SettingsSnapshot, TinyAsrPackEvent, TinyAsrSupport } from "../../../../../lib/types";
 import { useSettingsToast } from "../../../feedback/useSettingsToast";
+
+export function applyTinyAsrPackEvent(support: TinyAsrSupport, event: TinyAsrPackEvent): TinyAsrSupport {
+  const installed = event.status === "installed";
+  const downloading = event.status === "downloading";
+  return {
+    ...support,
+    revision: Math.max(support.revision, event.revision),
+    languages: support.languages.map(language => language.packId === event.packId ? {
+      ...language,
+      status: event.status,
+      installed,
+      downloading,
+      downloadedBytes: event.downloadedBytes,
+      totalBytes: event.totalBytes,
+      host: event.host,
+      error: event.error,
+    } : language),
+  };
+}
 
 function supportSignature(settings: SettingsSnapshot): string | null {
   const native = settings.languageCapabilities;
@@ -65,9 +84,25 @@ export function useTinyAsrSupport(visible: boolean): TinyAsrSupportState {
     if (visible) void load();
     return () => { generation.current += 1; };
   }, [visible, load]);
+  useEffect(() => {
+    if (!visible || typeof listenTinyAsrPack !== "function") return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void listenTinyAsrPack(event => {
+      if (!active) return;
+      setSupport(current => current ? applyTinyAsrPackEvent(current, event) : current);
+    }).then(stop => {
+      if (active) unlisten = stop;
+      else stop();
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [visible]);
   const update = useCallback((result: TinyAsrSupport) => {
     generation.current += 1;
-    setSupport(result);
+    setSupport(previous => previous && previous.revision > result.revision ? previous : result);
     setLoading(false);
     setFailed(false);
     setSettledContext(currentContext.current);

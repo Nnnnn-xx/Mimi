@@ -11,6 +11,7 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppleSpeechSupport,
   AppleTranslationSupport,
+  TinyAsrPackEvent,
   TinyAsrSupport,
   AppleTranslationStatus,
   ProfileOptionsDraft,
@@ -60,6 +61,24 @@ export function getAppleSpeechSupport(): Promise<AppleSpeechSupport> {
 /** Read-only TinyAsr Language Pack status; never downloads anything. */
 export function getTinyAsrSupport(): Promise<TinyAsrSupport> {
   return isTauri ? invoke<TinyAsrSupport>("get_tinyasr_support") : Promise.resolve({ available: false, revision: 0, languages: [] });
+}
+
+/** Explicit user action only: starts downloading the Language Pack for a Source Language. */
+export function prepareTinyAsrPack(sourceLanguage: Exclude<SourceLanguage, "auto">): Promise<TinyAsrSupport> {
+  return invoke<TinyAsrSupport>("prepare_tinyasr_pack", { sourceLanguage });
+}
+
+export function cancelTinyAsrPackDownload(packId: string): Promise<TinyAsrSupport> {
+  return invoke<TinyAsrSupport>("cancel_tinyasr_pack_download", { packId });
+}
+
+export function deleteTinyAsrPack(packId: string): Promise<TinyAsrSupport> {
+  return invoke<TinyAsrSupport>("delete_tinyasr_pack", { packId });
+}
+
+export function listenTinyAsrPack(handler: (event: TinyAsrPackEvent) => void): Promise<UnlistenFn> {
+  if (!isTauri) return Promise.resolve(() => {});
+  return listen<TinyAsrPackEvent>("tinyasr-pack", (event) => handler(event.payload));
 }
 
 /** The explicit resource action may download a selected language; querying support never does. */

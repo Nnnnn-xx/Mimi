@@ -2805,6 +2805,7 @@ name = "mimi-runtime"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "flate2",
  "futures-util",
  "hyper-util",
  "idna",
@@ -2815,6 +2816,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.20",
  "time",
