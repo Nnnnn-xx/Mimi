@@ -211,6 +211,8 @@ pub enum ProviderKind {
     OpenRouterRealtimeAsr,
     #[serde(rename = "appleSpeech")]
     AppleSpeech,
+    #[serde(rename = "tinyAsr")]
+    TinyAsr,
 }
 
 impl ProviderKind {
@@ -232,6 +234,7 @@ impl ProviderKind {
             Self::OpenRouterRealtime => "openRouterRealtime",
             Self::OpenRouterRealtimeAsr => "openRouterRealtimeAsr",
             Self::AppleSpeech => "appleSpeech",
+            Self::TinyAsr => "tinyAsr",
         }
     }
 
@@ -253,6 +256,7 @@ impl ProviderKind {
             Self::OpenRouterRealtime => "OpenRouter Realtime",
             Self::OpenRouterRealtimeAsr => "OpenRouter Realtime ASR",
             Self::AppleSpeech => "Apple Speech",
+            Self::TinyAsr => "TinyAsr",
         }
     }
 
@@ -280,7 +284,11 @@ impl ProviderKind {
     }
 
     pub const fn is_standalone_asr(self) -> bool {
-        self.is_custom_speech() || matches!(self, Self::AppleSpeech | Self::OpenRouterRealtimeAsr)
+        self.is_custom_speech()
+            || matches!(
+                self,
+                Self::AppleSpeech | Self::TinyAsr | Self::OpenRouterRealtimeAsr
+            )
     }
 
     pub const fn supports_text_translation(self) -> bool {

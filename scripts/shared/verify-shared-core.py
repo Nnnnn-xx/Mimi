@@ -57,7 +57,8 @@ def verify_license_notices(content):
     lock_text = lock_bytes.decode("utf-8")
     locked = set()
     for block in lock_text.split("[[package]]")[1:]:
-        if '\nsource = "registry+' not in block:
+        source = re.search(r'^source = "([^"]+)"$', block, re.MULTILINE)
+        if not source or not source[1].startswith(("registry+", "git+")):
             continue
         name = re.search(r'^name = "([^"]+)"$', block, re.MULTILINE)
         version = re.search(r'^version = "([^"]+)"$', block, re.MULTILINE)

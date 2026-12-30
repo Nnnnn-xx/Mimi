@@ -84,7 +84,7 @@ export function ServiceProfileList({
               profile.languagePreset?.targetLanguage ?? settings.targetLanguage,
             );
             const currentLabel = credentialState === "present" ? I18N.settings.activeProfile : I18N.settings.currentProfile;
-            const credentialLabel = credentialStateText(credentialState, profile.provider === "appleSpeech");
+            const credentialLabel = credentialStateText(credentialState, profile.provider === "appleSpeech" || profile.provider === "tinyAsr");
             return (
               <div
                 className="service-row"
@@ -106,7 +106,7 @@ export function ServiceProfileList({
                       )}
                       {credentialState !== "present" && (
                         <span className="service-row__state">
-                          <CredentialBadge state={credentialState} nativeSpeech={profile.provider === "appleSpeech"} />
+                          <CredentialBadge state={credentialState} nativeSpeech={profile.provider === "appleSpeech" || profile.provider === "tinyAsr"} />
                         </span>
                       )}
                     </span>

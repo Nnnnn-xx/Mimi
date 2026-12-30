@@ -38,6 +38,7 @@ import { ProviderPicker } from "./profiles/ProviderPicker";
 import { saveAndSelectProfile } from "./profiles/saveAndSelectProfile";
 import { useServicePageNavigation } from "./profiles/useServicePageNavigation";
 import { useAppleSpeechSupport } from "./providers/apple/useAppleSpeechSupport";
+import { useTinyAsrSupport } from "./providers/tinyasr/useTinyAsrSupport";
 import { ServiceProfileEditor, type ServiceProfileFeedback } from "./ServiceProfileEditor";
 import { ServiceProfileList } from "./ServiceProfileList";
 
@@ -78,11 +79,12 @@ export function ServiceProfiles({
   const initializationError = useStore((state) => state.initializationError);
   const initialize = useStore((state) => state.init);
   const apple = useAppleSpeechSupport(visible);
+  const tinyAsr = useTinyAsrSupport(visible);
   const canUseProfile = (profile: ServiceProfile) => {
     if (missingAlibabaEndpoint(profile)) return false;
-    return profile.provider === "appleSpeech"
-      ? apple.support?.available === true
-      : credentialStateForTarget(profile, profile.languagePreset?.targetLanguage ?? settings.targetLanguage) === "present";
+    if (profile.provider === "appleSpeech") return apple.support?.available === true;
+    if (profile.provider === "tinyAsr") return tinyAsr.support?.available === true;
+    return credentialStateForTarget(profile, profile.languagePreset?.targetLanguage ?? settings.targetLanguage) === "present";
   };
 
   const activeProfile =
@@ -289,6 +291,7 @@ export function ServiceProfiles({
   const handleCreate = async (provider: ServiceProvider) => {
     if (creationInFlight.current || mutationsDisabled || atProfileLimit) return;
     if (provider === "appleSpeech" && !apple.support?.available) return;
+    if (provider === "tinyAsr" && !tinyAsr.support?.available) return;
     creationInFlight.current = true;
     try {
       const previousIds = new Set(settings.profiles.map((profile) => profile.id));
@@ -540,7 +543,9 @@ export function ServiceProfiles({
         context={context}
         outcome={outcome?.profileId === profile.id ? outcome : undefined}
         pending={pendingCheckStage === key}
-        disabled={mutationsDisabled || missingAlibabaEndpoint(profile) || (profile.provider === "appleSpeech" && stage === "speech" && apple.loading)}
+        disabled={mutationsDisabled || missingAlibabaEndpoint(profile)
+          || (profile.provider === "appleSpeech" && stage === "speech" && apple.loading)
+          || (profile.provider === "tinyAsr" && stage === "speech" && tinyAsr.loading)}
         onCheck={input => { if (draft !== null) handleConnectionCheck(input, stage, draft, sourceLanguage); }}
         label={stage === "text" ? I18N.settings.checkTextTranslation : stage === "speech" ? I18N.settings.checkSpeechRecognition : undefined}
       />
@@ -582,6 +587,7 @@ export function ServiceProfiles({
               profile={selectedProfile}
               settings={settings}
               apple={apple}
+              tinyAsr={tinyAsr}
               hidden={pickerVisible}
               singleProfile={singleProfile}
               visible={visible && !pickerVisible && pendingConfirmation === null}

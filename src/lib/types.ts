@@ -230,6 +230,7 @@ export interface SettingsDraft {
 
 export type ServiceProvider =
   | "appleSpeech"
+  | "tinyAsr"
   | "alibabaCloud"
   | "openAIRealtime"
   | "googleGeminiLive"
@@ -368,6 +369,24 @@ export interface AppleSpeechSupport {
   languages: { sourceLanguage: Exclude<SourceLanguage, "auto">; locale: string; installed: boolean; downloading?: boolean; status?: AppleSpeechResourceStatus }[];
 }
 
+export type TinyAsrPackStatus = "not_installed" | "downloading" | "installed";
+
+export interface TinyAsrLanguage {
+  sourceLanguage: Exclude<SourceLanguage, "auto">;
+  packId: string;
+  modelLanguage: string;
+  packSizeBytes: number;
+  status: TinyAsrPackStatus;
+  installed: boolean;
+  downloading: boolean;
+}
+
+export interface TinyAsrSupport {
+  available: boolean;
+  revision: number;
+  languages: TinyAsrLanguage[];
+}
+
 export interface AppleTranslationSupport {
   available: boolean;
   sourceLanguages: Exclude<SourceLanguage, "auto">[];
@@ -390,6 +409,8 @@ export interface LanguageCapabilitiesSnapshot {
   targetLanguages: readonly TargetLanguage[];
   /** Complete Apple resource status, including languages excluded by this route. */
   appleSpeechSupportRevision?: number;
+  /** Complete TinyAsr pack status revision. */
+  tinyAsrSupportRevision?: number;
   /** Declaration used to intersect a native translation catalog with custom ASR. */
   customSpeechSourceLanguages?: readonly SourceLanguage[] | null;
 }

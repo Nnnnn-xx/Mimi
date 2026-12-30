@@ -14,6 +14,7 @@ pub(crate) mod session;
 pub(crate) mod settings;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tinyasr;
 #[cfg(target_os = "windows")]
 mod windows_hover_fixture;
 

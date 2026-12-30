@@ -47,6 +47,7 @@
     <string name="translation_setup_volcano_help">在火山方舟選擇專案並建立 API Key，貼到此處。模型填寫已開通的模型或推論接入點 ID；預設使用北京一般 API，請勿混用 Coding 套餐或豆包語音的 Key。</string>
     <string name="translation_setup_ollama_help">先安裝 Ollama 並下載、執行要使用的本機模型，模型名稱填寫完整的本機模型名稱。預設本機服務不需要 API Key；無須建立 Ollama 雲端 Key。</string>
     <string name="provider_group_cloud">雲端服務</string>
+    <string name="provider_group_local">本機服務</string>
     <string name="provider_group_more_cloud">更多雲端服務</string>
     <string name="provider_group_more_cloud_help">以下服務使用中國大陸區域介面，通常需要中國大陸帳號並完成實名認證。</string>
     <string name="provider_group_custom">自訂辨識</string>
@@ -96,4 +97,22 @@
     <string name="provider_model_unavailable">模型無法使用。請確認模型 ID 和帳號權限。</string>
     <string name="provider_timeout">服務回應逾時。請檢查網路後再試。</string>
     <string name="provider_unreachable">無法連線至服務。請檢查網路和服務位址。</string>
+    <string name="speech_tinyasr_name">TinyAsr</string>
+    <string name="speech_tinyasr_detail">本機裝置端語音辨識。\n需要譯文時另選文字翻譯服務。</string>
+    <string name="speech_tinyasr_help">選擇來源語言以使用其語言包。語言包僅在您主動下載時才會下載。</string>
+    <string name="speech_tinyasr_pack_label">語言包</string>
+    <string name="speech_tinyasr_pack_not_installed">未安裝</string>
+    <string name="speech_tinyasr_pack_downloading">下載中</string>
+    <string name="speech_tinyasr_pack_installed">已安裝</string>
+    <string name="speech_tinyasr_pack_size">大小</string>
+    <string name="speech_tinyasr_loading">正在檢查語言包…</string>
+    <string name="speech_tinyasr_load_failed">無法檢查語言包，請重試。</string>
+    <string name="speech_tinyasr_unavailable">此裝置上無法使用 TinyAsr。</string>
+    <string name="speech_tinyasr_assets_missing">此語言包尚未安裝。請開啟 TinyAsr 設定進行下載。</string>
+    <string name="speech_tinyasr_language_unsupported">TinyAsr 不支援此來源語言。</string>
+    <string name="speech_tinyasr_translation_language_unsupported">所選文字翻譯服務不支援此來源語言。</string>
+    <string name="speech_tinyasr_open_resources">開啟 TinyAsr 設定</string>
+    <string name="speech_tinyasr_language_selected">已設定來源語言。</string>
+    <string name="speech_tinyasr_recognition_failed">TinyAsr 辨識失敗。請重新開始字幕後重試。</string>
+    <string name="speech_tinyasr_resources_help">選擇由 TinyAsr 語言包涵蓋的來源語言。</string>
 </resources>

@@ -2,6 +2,7 @@
 //! Tauri v2 shell wiring: plugins, tray, global shortcut, windows, and state.
 
 pub(crate) use mimi_runtime::pipeline_log;
+pub(crate) use mimi_runtime::tinyasr;
 
 #[path = "apple/speech.rs"]
 mod apple_speech;
@@ -405,6 +406,7 @@ pub fn run() {
             commands::settings::settings_get,
             commands::apple_resources::get_apple_speech_support,
             commands::apple_resources::prepare_apple_speech_language,
+            commands::tinyasr::get_tinyasr_support,
             commands::apple_resources::get_apple_translation_support,
             commands::apple_resources::get_apple_translation_status,
             commands::apple_resources::prepare_apple_translation_languages,

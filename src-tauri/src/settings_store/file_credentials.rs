@@ -97,7 +97,11 @@ impl FileCredentialStore {
             if super::is_legacy_env_profile_id(&profile.id) {
                 continue;
             }
-            if profile.provider != crate::core::services::provider::ProviderKind::AppleSpeech {
+            if !matches!(
+                profile.provider,
+                crate::core::services::provider::ProviderKind::AppleSpeech
+                    | crate::core::services::provider::ProviderKind::TinyAsr
+            ) {
                 slots.push(Slot {
                     service: service.into(),
                     account: credential_account(&profile),

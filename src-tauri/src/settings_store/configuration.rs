@@ -361,12 +361,26 @@ impl SettingsStore {
         profile: &ServiceProfile,
         source_language: Option<SourceLanguage>,
     ) -> Result<LiveTranslationConfiguration, String> {
-        if source_language.is_some() && profile.provider != ProviderKind::AppleSpeech {
+        if source_language.is_some()
+            && !matches!(
+                profile.provider,
+                ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+            )
+        {
             return Err("apple_speech_source_override_invalid".into());
         }
-        if profile.provider == ProviderKind::AppleSpeech {
+        if matches!(
+            profile.provider,
+            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+        ) {
+            let tiny_asr = profile.provider == ProviderKind::TinyAsr;
             if source_language == Some(SourceLanguage::Automatic) {
-                return Err("apple_speech_language_unsupported".into());
+                return Err(if tiny_asr {
+                    "tinyasr_language_unsupported"
+                } else {
+                    "apple_speech_language_unsupported"
+                }
+                .into());
             }
             let prefs = self.preferences();
             let normalized =
@@ -377,10 +391,23 @@ impl SettingsStore {
                         target_language: TargetLanguage::Original,
                         translation_mode: prefs.translation_mode,
                     });
+            let source = source_language.unwrap_or(normalized.source_language);
+            if tiny_asr
+                && !profile
+                    .capabilities(TargetLanguage::Original)
+                    .source_languages
+                    .contains(&source)
+            {
+                return Err("tinyasr_language_unsupported".into());
+            }
             return LiveTranslationConfiguration::with_credentials(
-                ProviderKind::AppleSpeech,
-                ProviderCredentials::AppleSpeech,
-                source_language.unwrap_or(normalized.source_language),
+                profile.provider,
+                if tiny_asr {
+                    ProviderCredentials::TinyAsr
+                } else {
+                    ProviderCredentials::AppleSpeech
+                },
+                source,
                 TargetLanguage::Original,
                 normalized.translation_mode,
             )

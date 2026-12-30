@@ -308,7 +308,11 @@ pub async fn profile_save_credentials(
     let configuration_failure = state
         .session
         .credential_failure_snapshot(profile.effective_provider(), &credentials);
-    if profile.provider == ProviderKind::AppleSpeech && is_active_profile {
+    if matches!(
+        profile.provider,
+        ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+    ) && is_active_profile
+    {
         if let ProviderCredentials::AlibabaTranslation {
             text_translation, ..
         } = &credentials
@@ -320,7 +324,12 @@ pub async fn profile_save_credentials(
                 .source_languages
                 .contains(&prefs.source_language)
             {
-                return Err("apple_speech_translation_language_unsupported".into());
+                return Err(if profile.provider == ProviderKind::TinyAsr {
+                    "tinyasr_translation_language_unsupported"
+                } else {
+                    "apple_speech_translation_language_unsupported"
+                }
+                .into());
             }
         }
     }

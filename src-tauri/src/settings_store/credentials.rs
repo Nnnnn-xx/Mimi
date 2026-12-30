@@ -249,6 +249,9 @@ impl SettingsStore {
         if profile.provider == ProviderKind::AppleSpeech {
             return Ok(Some(ProviderCredentials::AppleSpeech));
         }
+        if profile.provider == ProviderKind::TinyAsr {
+            return Ok(Some(ProviderCredentials::TinyAsr));
+        }
         let Some(value) = self
             .load_api_key_for_profile(profile)
             .map_err(SecretStoreError::public_error)?
@@ -363,7 +366,10 @@ impl SettingsStore {
         &self,
         profile: &ServiceProfile,
     ) -> Result<Option<String>, SecretStoreError> {
-        if profile.provider == ProviderKind::AppleSpeech {
+        if matches!(
+            profile.provider,
+            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+        ) {
             return Ok(None);
         }
         let account = credential_account(profile);
@@ -381,7 +387,10 @@ impl SettingsStore {
         &self,
         profile: &ServiceProfile,
     ) -> Result<(), String> {
-        if profile.provider == ProviderKind::AppleSpeech {
+        if matches!(
+            profile.provider,
+            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+        ) {
             return Ok(());
         }
         let account = credential_account(profile);
@@ -395,7 +404,10 @@ impl SettingsStore {
         value: &str,
         allow_collection_creation: bool,
     ) -> Result<(), String> {
-        if profile.provider == ProviderKind::AppleSpeech {
+        if matches!(
+            profile.provider,
+            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+        ) {
             return Err(
                 crate::core::services::credentials::ProviderCredentialsError::ProviderMismatch
                     .to_string(),

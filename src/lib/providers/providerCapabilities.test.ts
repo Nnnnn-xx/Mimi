@@ -179,7 +179,7 @@ describe("provider capabilities", () => {
   );
 
   it("lists every provider exactly once with custom recognition protocols after built-in services", () => {
-    expect(new Set(SERVICE_PROVIDERS).size).toBe(15);
+    expect(new Set(SERVICE_PROVIDERS).size).toBe(16);
     expect(SERVICE_PROVIDERS).toEqual([
       "openAIRealtime",
       "googleGeminiLive",
@@ -189,6 +189,7 @@ describe("provider capabilities", () => {
       "openRouterRealtimeAsr",
       "azureOpenAIRealtime",
       "appleSpeech",
+      "tinyAsr",
       "alibabaCloud",
       "volcanoEngine",
       "tencentCloud",
@@ -221,11 +222,31 @@ describe("provider capabilities", () => {
   it("groups speech services in one international-first order across every UI language", () => {
     const withApple = serviceProviderGroups({ includeAppleSpeech: true });
     expect(withApple.map(group => group.id)).toEqual(["cloud", "local", "moreCloud", "custom"]);
+    expect(withApple.find(group => group.id === "local")?.providers).toEqual(["appleSpeech", "tinyAsr"]);
     expect(withApple.flatMap(group => group.providers)).toEqual(SERVICE_PROVIDERS.filter(provider => provider !== "openRouterRealtime" && provider !== "openRouterRealtimeAsr"));
 
     const withoutApple = serviceProviderGroups({ includeAppleSpeech: false });
-    expect(withoutApple.map(group => group.id)).toEqual(["cloud", "moreCloud", "custom"]);
+    expect(withoutApple.map(group => group.id)).toEqual(["cloud", "local", "moreCloud", "custom"]);
+    expect(withoutApple.find(group => group.id === "local")?.providers).toEqual(["tinyAsr"]);
     expect(withoutApple.flatMap(group => group.providers)).not.toContain("appleSpeech");
+  });
+
+  it("offers TinyAsr only mapped source languages with no automatic detection", () => {
+    const capabilities = capabilitiesForProvider("tinyAsr");
+    expect(capabilities.sourceLanguages).toEqual(languageCatalogs.tinyAsr.sourceLanguages);
+    expect(capabilities.sourceLanguages).not.toContain("auto");
+    expect(capabilities.sourceLanguages).not.toContain("tl");
+    expect(capabilities.sourceLanguages).not.toContain("wuu");
+    expect(capabilities.sourceLanguages).toContain("en-GB");
+    expect(capabilities.sourceLanguages).toContain("zh_tw");
+    expect(capabilities.sourceLanguages).toContain("ar-EG");
+    expect(capabilities.targetLanguages).toEqual(["original"]);
+    const profile = { id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "present" } as const;
+    expect(capabilitiesForProfile(profile).sourceLanguages).toEqual(languageCatalogs.tinyAsr.sourceLanguages);
+    expect(sourceLanguagesForSettings({ ...BASE_SETTINGS, profiles: [profile], activeProfileId: profile.id })).toEqual(languageCatalogs.tinyAsr.sourceLanguages);
+    expect(capabilitiesForProfile({ ...profile, textTranslation: "deepL" }, "zh").sourceLanguages)
+      .toEqual(languageCatalogs.tinyAsr.sourceLanguages.filter(code => (languageCatalogs.deepL.sourceLanguages as readonly string[]).includes(code)));
+    expect(credentialStateForTarget(profile, "original")).toBe("present");
   });
 
   it("orders OpenAI-compatible text presets international-first", () => {

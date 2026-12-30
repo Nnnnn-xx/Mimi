@@ -196,7 +196,8 @@ impl TranslationClient {
             | ProviderKind::CustomOpenAIHttpASR
             | ProviderKind::OpenRouter
             | ProviderKind::OpenRouterRealtimeAsr
-            | ProviderKind::AppleSpeech => {
+            | ProviderKind::AppleSpeech
+            | ProviderKind::TinyAsr => {
                 return HighQualityTranslationClient::new_custom(configuration, events)
                     .map(Self::HighQuality)
                     .map_err(TranslationClientError::MT);

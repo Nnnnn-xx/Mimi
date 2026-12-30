@@ -21,6 +21,7 @@ commands.allow = [
   "glossary_export_set",
   "installed_font_families",
   "get_apple_speech_support",
+  "get_tinyasr_support",
   "prepare_apple_speech_language",
   "get_apple_translation_support",
   "get_apple_translation_status",

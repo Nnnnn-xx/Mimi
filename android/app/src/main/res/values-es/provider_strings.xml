@@ -47,6 +47,7 @@
     <string name="translation_setup_volcano_help">Elige un proyecto en Volcano Ark, crea una clave API y pégala aquí. Introduce un ID de modelo o punto de inferencia habilitado. El ajuste preestablecido usa la API estándar de Pekín; las claves de Coding o Doubao Speech no sirven como sustituto.</string>
     <string name="translation_setup_ollama_help">Instala Ollama, descarga un modelo local y ejecútalo primero. Introduce aquí el nombre completo del modelo local. El servidor local predeterminado no requiere clave API; no necesitas crear una clave de Ollama en la nube.</string>
     <string name="provider_group_cloud">Servicios en la nube</string>
+    <string name="provider_group_local">En el dispositivo</string>
     <string name="provider_group_more_cloud">Más servicios en la nube</string>
     <string name="provider_group_more_cloud_help">Estos servicios se conectan a puntos de conexión regionales de China continental y suelen requerir una cuenta de China continental con verificación de identidad real.</string>
     <string name="provider_group_custom">Reconocimiento personalizado</string>
@@ -96,4 +97,22 @@
     <string name="provider_model_unavailable">Modelo no disponible. Revisa su ID y los permisos de tu cuenta.</string>
     <string name="provider_timeout">Se agotó el tiempo de espera. Revisa la conexión y vuelve a intentarlo.</string>
     <string name="provider_unreachable">No se pudo conectar al servicio. Revisa la conexión y la dirección del servicio.</string>
+    <string name="speech_tinyasr_name">TinyAsr</string>
+    <string name="speech_tinyasr_detail">Reconocimiento de voz local en el dispositivo.\nElige un servicio de traducción de texto aparte.</string>
+    <string name="speech_tinyasr_help">Elige un idioma de origen para usar su paquete de idioma. Los paquetes solo se descargan cuando lo solicitas.</string>
+    <string name="speech_tinyasr_pack_label">Paquete de idioma</string>
+    <string name="speech_tinyasr_pack_not_installed">No instalado</string>
+    <string name="speech_tinyasr_pack_downloading">Descargando</string>
+    <string name="speech_tinyasr_pack_installed">Instalado</string>
+    <string name="speech_tinyasr_pack_size">Tamaño</string>
+    <string name="speech_tinyasr_loading">Comprobando paquetes de idioma…</string>
+    <string name="speech_tinyasr_load_failed">No se pudieron comprobar los paquetes de idioma. Inténtalo de nuevo.</string>
+    <string name="speech_tinyasr_unavailable">TinyAsr no está disponible en este dispositivo.</string>
+    <string name="speech_tinyasr_assets_missing">Este paquete de idioma no está instalado. Abre los ajustes de TinyAsr para descargarlo.</string>
+    <string name="speech_tinyasr_language_unsupported">TinyAsr no admite este idioma de origen.</string>
+    <string name="speech_tinyasr_translation_language_unsupported">El servicio de traducción de texto seleccionado no admite este idioma de origen.</string>
+    <string name="speech_tinyasr_open_resources">Abrir ajustes de TinyAsr</string>
+    <string name="speech_tinyasr_language_selected">Idioma de origen establecido.</string>
+    <string name="speech_tinyasr_recognition_failed">Falló el reconocimiento de TinyAsr. Reinicia los subtítulos e inténtalo de nuevo.</string>
+    <string name="speech_tinyasr_resources_help">Elige un idioma de origen incluido en un paquete de idioma de TinyAsr.</string>
 </resources>

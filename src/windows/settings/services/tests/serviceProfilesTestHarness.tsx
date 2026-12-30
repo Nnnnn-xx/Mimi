@@ -11,6 +11,7 @@ import {
   openTextTranslationSetupPage,
   openServiceSetupPage,
   getAppleSpeechSupport,
+  getTinyAsrSupport,
   prepareAppleSpeechLanguage,
   profileCredentialEditorState,
   profileRevealCredential,
@@ -127,6 +128,7 @@ export function createServiceProfilesHarness(
     vi.mocked(profileRevealCredential).mockReset();
     vi.mocked(profileCredentialEditorState).mockReset().mockResolvedValue({ savedFields: ["apiKey"] });
     vi.mocked(getAppleSpeechSupport).mockReset().mockResolvedValue({ available: false, languages: [] });
+    vi.mocked(getTinyAsrSupport).mockReset().mockResolvedValue({ available: true, revision: 0, languages: [] });
     vi.mocked(prepareAppleSpeechLanguage).mockReset();
     boot.initializationStatus = "ready";
     boot.initializationError = null;

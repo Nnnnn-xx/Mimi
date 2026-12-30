@@ -92,6 +92,28 @@ class ProviderLanguageCatalogTest {
         }
     }
 
+    @Test fun tinyAsrSourcesMatchTheSharedContractAndExcludeAutomaticAndUnmapped() {
+        val catalog = JSONObject(requireNotNull(javaClass.getResourceAsStream("/provider-language-catalogs.json"))
+            .bufferedReader().use { it.readText() }).getJSONObject("tinyAsr")
+        val expected = catalog.getJSONArray("sourceLanguages").let { values ->
+            (0 until values.length()).map(values::getString)
+        }
+        val sources = ServiceProvider.TINYASR.sourcesForTranslation(TextTranslationProvider.NONE)
+        assertEquals(expected, sources)
+        assertFalse("auto" in sources)
+        assertFalse("tl" in sources)
+        assertFalse("wuu" in sources)
+        assertTrue("en" in sources && "en-GB" in sources && "zh_tw" in sources && "ar-EG" in sources)
+        assertEquals("en" to "original", ServiceProvider.TINYASR.normalize("en", "original", TextTranslationProvider.NONE))
+        assertEquals("zh" to "original", ServiceProvider.TINYASR.normalize("auto", "original", TextTranslationProvider.NONE))
+        assertFalse(ServiceProvider.TINYASR.supportsPair("tl", "original", TextTranslationProvider.NONE))
+        val speech = ServiceConfiguration(ServiceProvider.TINYASR, emptyMap())
+        assertTrue(ServiceProvider.TINYASR.configured(emptyMap()))
+        assertEquals("tinyAsr", ServiceProvider.TINYASR.wireProvider)
+        assertEquals("tinyAsr", buildRuntimeConfiguration(speech, TranslationConfiguration(provider = TextTranslationProvider.NONE),
+            "en", "original", "lite").getJSONObject("credentials").getString("kind"))
+    }
+
     @Test fun sourceDependentTranslationDirectionsRemainFiltered() {
         val volcano = ServiceProvider.VOLCANO.targetsForLanguageSelection("ko", TextTranslationProvider.BUILTIN)
         assertTrue("zh" in volcano)

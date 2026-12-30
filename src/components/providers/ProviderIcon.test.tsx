@@ -63,6 +63,13 @@ it("uses the legacy DeepLX documentation mark for its text translation route", (
   expect(host.querySelector(".provider-icon")?.getAttribute("aria-hidden")).toBe("true");
 });
 
+it("uses a neutral decorative glyph for TinyAsr", () => {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(<ProviderIcon provider="tinyAsr" />);
+  expect(host.querySelector("svg.provider-icon__generic")).not.toBeNull();
+  expect(host.querySelector("img")).toBeNull();
+});
+
 it("uses a neutral decorative glyph for OpenAI-compatible third parties", () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(<ProviderIcon provider="openAICompatible" size={32} />);

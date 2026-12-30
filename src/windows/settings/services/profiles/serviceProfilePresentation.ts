@@ -46,6 +46,7 @@ export function profileTitle(profile: ServiceProfile): string {
 
 export function profileDescription(profile: ServiceProfile): string {
   if(profile.provider === "appleSpeech") return I18N.settings.appleSpeechDescription;
+  if(profile.provider === "tinyAsr") return I18N.settings.tinyAsrDescription;
   if(profile.provider === "openRouter") return I18N.settings.providerOpenRouterDescription;
   if(isCustomSpeechProvider(profile.provider)) {
     return [I18N.settings.customSpeechDescription, I18N.settings.customSpeechLanguages].join("\n");
@@ -85,6 +86,8 @@ export function providerDescription(provider: ServiceProvider): string {
   switch(provider) {
     case "appleSpeech":
       return I18N.settings.appleSpeechDescription;
+    case "tinyAsr":
+      return I18N.settings.tinyAsrDescription;
     case "customDashScopeASR":
       return [I18N.settings.customSpeechRequirementsDashScope, I18N.settings.customSpeechLanguages].join("\n");
     case "customOpenAIASR":

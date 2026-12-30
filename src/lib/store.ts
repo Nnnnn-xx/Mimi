@@ -547,8 +547,9 @@ export const useStore = create<StoreState>()((set, get) => ({
     if (sessionSettingsAreChanging(get().session)) throw new Error("profile_switch_busy");
     if (sourceLanguage) {
       ensureProfileMutationsAllowed(get().session);
-      if (get().settings.profiles.find(profile => profile.id === profileId)?.provider !== "appleSpeech" || sourceLanguage === "auto") {
-        throw new Error("apple_speech_language_unsupported");
+      const provider = get().settings.profiles.find(profile => profile.id === profileId)?.provider;
+      if ((provider !== "appleSpeech" && provider !== "tinyAsr") || sourceLanguage === "auto") {
+        throw new Error(provider === "tinyAsr" ? "tinyasr_language_unsupported" : "apple_speech_language_unsupported");
       }
     }
     if (isTauri) {

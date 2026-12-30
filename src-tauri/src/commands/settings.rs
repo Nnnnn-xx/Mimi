@@ -33,6 +33,8 @@ pub struct LanguageCapabilitiesPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apple_speech_support_revision: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub tiny_asr_support_revision: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_speech_source_languages: Option<Option<Vec<SourceLanguage>>>,
 }
 
@@ -105,6 +107,8 @@ impl LanguageCapabilitiesPayload {
             target_languages: capabilities.target_languages,
             apple_speech_support_revision: (profile.provider == ProviderKind::AppleSpeech)
                 .then(|| support.map_or(0, |(_, revision)| revision)),
+            tiny_asr_support_revision: (profile.provider == ProviderKind::TinyAsr)
+                .then(|| crate::tinyasr::cached_with_revision().1),
             custom_speech_source_languages: profile
                 .provider
                 .is_custom_speech()

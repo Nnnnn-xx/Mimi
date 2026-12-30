@@ -8,12 +8,16 @@ export function profileSelectionState(profile: ServiceProfile, targetLanguage: T
   const state = credentialStateForTarget(profile, profile.languagePreset?.targetLanguage ?? targetLanguage);
   let reason: string | undefined;
   if (state === "missing") {
-    reason = profile.provider === "appleSpeech" ? I18N.settings.appleSpeechNeedsSetup : I18N.settings.credentialMissing;
+    reason = profile.provider === "appleSpeech"
+      ? I18N.settings.appleSpeechNeedsSetup
+      : profile.provider === "tinyAsr" ? I18N.settings.tinyAsrAssetsMissing : I18N.settings.credentialMissing;
   } else if (state === "unavailable") {
     // The aggregate state can refer to independent text credentials, even
     // while native recognition remains available for Original-only use.
     reason = profile.provider === "appleSpeech" && profile.speechCredentialState === "unavailable"
-      ? I18N.settings.appleSpeechUnavailable : I18N.settings.credentialUnavailable;
+      ? I18N.settings.appleSpeechUnavailable
+      : profile.provider === "tinyAsr" && profile.speechCredentialState === "unavailable"
+        ? I18N.settings.tinyAsrUnavailable : I18N.settings.credentialUnavailable;
   } else if (missingAlibabaEndpoint(profile)) {
     reason = I18N.settings.appleSpeechNeedsSetup;
   }

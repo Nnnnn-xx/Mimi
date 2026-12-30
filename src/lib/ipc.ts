@@ -11,6 +11,7 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppleSpeechSupport,
   AppleTranslationSupport,
+  TinyAsrSupport,
   AppleTranslationStatus,
   ProfileOptionsDraft,
   AudioInput,
@@ -54,6 +55,11 @@ export const hasEmbeddedOverlayControls = typeof window !== "undefined"
 
 export function getAppleSpeechSupport(): Promise<AppleSpeechSupport> {
   return isTauri ? invoke<AppleSpeechSupport>("get_apple_speech_support") : Promise.resolve({ available: false, languages: [] });
+}
+
+/** Read-only TinyAsr Language Pack status; never downloads anything. */
+export function getTinyAsrSupport(): Promise<TinyAsrSupport> {
+  return isTauri ? invoke<TinyAsrSupport>("get_tinyasr_support") : Promise.resolve({ available: false, revision: 0, languages: [] });
 }
 
 /** The explicit resource action may download a selected language; querying support never does. */

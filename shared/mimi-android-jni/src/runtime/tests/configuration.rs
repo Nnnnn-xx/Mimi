@@ -93,6 +93,50 @@ fn text_endpoint_identity_uses_shared_protocols_and_rejects_invalid_pairs() {
 }
 
 #[test]
+fn tinyasr_support_snapshot_and_catalog_cross_the_android_exchange() {
+    let support: Value =
+        serde_json::from_str(&exchange(r#"{"operation":"tinyasr_support"}"#).unwrap()).unwrap();
+    assert_eq!(support["available"], true);
+    assert!(support["revision"].is_u64());
+    let languages = support["languages"].as_array().unwrap();
+    assert_eq!(languages.len(), 84);
+    assert!(languages
+        .iter()
+        .all(|language| language["status"] == "not_installed"
+            && language["installed"] == false
+            && language["downloading"] == false));
+    assert!(languages
+        .iter()
+        .any(|language| language["sourceLanguage"] == "en"
+            && language["packId"] == "en-es-it-pt"
+            && language["modelLanguage"] == "en"
+            && language["packSizeBytes"] == 32_201_841 + 1_936_861));
+
+    let capabilities: Value = serde_json::from_str(
+        &exchange(r#"{"operation":"capabilities","provider":"tinyAsr","route":"followService","target":"original"}"#).unwrap(),
+    ).unwrap();
+    let sources: Vec<&str> = capabilities["sourceLanguages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|code| code.as_str().unwrap())
+        .collect();
+    assert_eq!(sources.len(), 84);
+    assert!(sources.contains(&"en") && sources.contains(&"zh_tw") && sources.contains(&"ar-EG"));
+    assert!(!sources.contains(&"auto") && !sources.contains(&"tl") && !sources.contains(&"wuu"));
+    assert_eq!(
+        capabilities["targetLanguages"],
+        serde_json::json!(["original"])
+    );
+
+    let normalized: Value = serde_json::from_str(
+        &exchange(r#"{"operation":"normalize","provider":"tinyAsr","route":"followService","source":"auto","target":"original"}"#).unwrap(),
+    ).unwrap();
+    assert_eq!(normalized["sourceLanguage"], "zh");
+    assert_eq!(normalized["targetLanguage"], "original");
+}
+
+#[test]
 fn typed_grok_probe_and_xai_asr_capabilities_follow_the_selected_text_route() {
     let probe = json!({"credentials":{"kind":"xAI","apiKey":"synthetic-text-key","model":"selected-grok-model"},
             "sourceLanguage":"en","targetLanguage":"ja","qwenMtModel":"lite"});

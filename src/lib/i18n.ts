@@ -162,6 +162,8 @@ export function providerDisplayName(provider: ServiceProvider): string {
   switch (provider) {
     case "appleSpeech":
       return I18N.settings.appleSpeech;
+    case "tinyAsr":
+      return I18N.settings.tinyAsrName;
     case "customDashScopeASR":
       return I18N.settings.customDashScopeASR;
     case "customOpenAIASR":
