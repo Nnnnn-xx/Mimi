@@ -6,6 +6,12 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+mod packs;
+pub use packs::{
+    CatalogFile, CatalogPack, InstalledPack, PackFileMetadata, PackManager, PackMetadata,
+    TinyAsrPackEvent, DEFAULT_HOSTS, HF_MIRROR_HOST, HF_UPSTREAM_HOST,
+};
+
 pub const UPSTREAM_REPO: &str = "TelegramMessenger/TinyASR";
 /// Fixed Hugging Face revision the Language Pack catalog is pinned to.
 pub const PINNED_REVISION: &str = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
@@ -674,6 +680,16 @@ impl SupportCache {
                     status,
                     installed: status == TinyAsrPackStatus::Installed,
                     downloading: status == TinyAsrPackStatus::Downloading,
+                    downloaded_bytes: runtime.downloaded_bytes,
+                    total_bytes: if runtime.total_bytes == 0
+                        && status == TinyAsrPackStatus::Downloading
+                    {
+                        pack.size_bytes()
+                    } else {
+                        runtime.total_bytes
+                    },
+                    host: runtime.host,
+                    error: runtime.error,
                 }
             })
             .collect();
