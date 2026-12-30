@@ -21,3 +21,4 @@ pub mod development_content;
 pub mod resource_cleanup;
 pub mod session_history;
 pub mod session_journal;
+pub mod tinyasr;

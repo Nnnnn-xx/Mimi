@@ -795,6 +795,7 @@ pub fn exchange(request: &str) -> Result<String, &'static str> {
         "text_probe_poll" | "speech_probe_poll" => probes::poll(&value)?,
         "text_probe_cancel" | "speech_probe_cancel" => probes::cancel(&value)?,
         "capabilities" | "normalize" => configuration::capabilities_or_normalize(&value)?,
+        "tinyasr_support" => json!(mimi_runtime::tinyasr::snapshot()),
         "endpoints" => configuration::endpoints(&value)?,
         "history_begin"
         | "history_finish"

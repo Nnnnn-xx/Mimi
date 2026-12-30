@@ -228,6 +228,7 @@ internal object ServiceSettingsUi {
                     ((row as? android.view.ViewGroup)?.getChildAt(0) as? TextView)
                         ?.setTextColor(ContextCompat.getColor(activity, R.color.mimi_muted))
                 }
+                "local" -> label(activity, activity.getString(R.string.provider_group_local), 14f, true)
                 "custom" -> label(activity, activity.getString(R.string.provider_group_custom), 14f, true)
                 else -> label(activity, activity.getString(R.string.provider_group_cloud), 14f, true)
             }

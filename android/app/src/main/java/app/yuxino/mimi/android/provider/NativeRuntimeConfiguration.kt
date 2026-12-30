@@ -30,6 +30,7 @@ internal object NativeRuntimeConfiguration {
         JSONObject().put("operation", "resolve_credentials_draft").put("provider", provider.wireProvider)
             .put("speechTranslationMode", mode).put("draft", draft).put("saved", saved ?: JSONObject.NULL))
         .getJSONObject("credentials")
+    fun tinyAsrSupport(): JSONObject = exchange(JSONObject().put("operation", "tinyasr_support"))
     val policy: JSONObject by lazy { exchange(JSONObject().put("operation", "policy")) }
     fun command(operation: String, handle: Long): JSONObject = exchange(JSONObject().put("operation", operation).put("handle", handle))
     fun poll(handle: Long, sinceVersion: Long? = null): JSONObject = exchange(runtimePollRequest(handle, sinceVersion))

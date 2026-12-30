@@ -278,7 +278,7 @@ class RuntimeConfigurationTest {
 
     @Test fun allExistingServicesMapTheirSavedFieldsToPcCredentialTags() {
         val expected = mapOf(ServiceProvider.AZURE to "azureOpenAI", ServiceProvider.TENCENT to "tencentCloud", ServiceProvider.BAIDU to "baiduTranslate",
-            ServiceProvider.OPENROUTER to "customSpeech", ServiceProvider.CUSTOM_HTTP to "customSpeech")
+            ServiceProvider.OPENROUTER to "customSpeech", ServiceProvider.CUSTOM_HTTP to "customSpeech", ServiceProvider.TINYASR to "tinyAsr")
         for (provider in ServiceProvider.entries) {
             val values = provider.fields.associate { it.id to "synthetic-${it.id}" }
             val config = buildRuntimeConfiguration(ServiceConfiguration(provider, values), TranslationConfiguration(provider = TextTranslationProvider.BUILTIN), "auto", "zh", "lite")

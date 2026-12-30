@@ -45,6 +45,7 @@ export const OPENAI_ASR_RECOGNITION_SOURCES = languageCatalogs.openAIASR.sourceL
 export const GEMINI_ASR_RECOGNITION_SOURCES = languageCatalogs.googleGeminiASR.sourceLanguages as readonly SourceLanguage[];
 export const XAI_STT_RECOGNITION_SOURCES = languageCatalogs.xAIStt.sourceLanguages as readonly SourceLanguage[];
 export const XAI_RECOGNITION_SOURCES = languageCatalogs.xAIRealtime.sourceLanguages as readonly SourceLanguage[];
+export const TINY_ASR_SOURCE_LANGUAGES = languageCatalogs.tinyAsr.sourceLanguages as readonly SourceLanguage[];
 const ALIBABA_TARGETS: readonly TargetLanguage[] = ["original", ...QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES];
 const CUSTOM_CONFIGURABLE_TARGETS: readonly TargetLanguage[] = ["original", ...TARGET_LANGUAGE_CODES];
 const SOURCE_CODES = new Set<string>(CUSTOM_CONFIGURABLE_SOURCES);
@@ -96,6 +97,7 @@ const CUSTOM_SERVICE_PROVIDERS: readonly ServiceProvider[] = [
 export const SERVICE_PROVIDERS: readonly ServiceProvider[] = [
   ...CLOUD_SERVICE_PROVIDERS,
   "appleSpeech",
+  "tinyAsr",
   ...MORE_CLOUD_SERVICE_PROVIDERS,
   ...CUSTOM_SERVICE_PROVIDERS,
 ];
@@ -104,13 +106,14 @@ export const SERVICE_PROVIDERS: readonly ServiceProvider[] = [
 export function serviceProviderGroups(
   options?: { includeAppleSpeech?: boolean },
 ): readonly ServiceProviderGroup[] {
-  const local: ServiceProviderGroup[] = options?.includeAppleSpeech
-    ? [{ id: "local", providers: ["appleSpeech"] }]
-    : [];
+  const localProviders: ServiceProvider[] = [
+    ...(options?.includeAppleSpeech ? ["appleSpeech" as const] : []),
+    "tinyAsr",
+  ];
   return [
     // Realtime is selected inside OpenRouter, but remains a distinct saved provider.
     { id: "cloud", providers: CLOUD_SERVICE_PROVIDERS.filter(provider => provider !== "openRouterRealtime" && provider !== "openRouterRealtimeAsr") },
-    ...local,
+    { id: "local", providers: localProviders },
     { id: "moreCloud", providers: MORE_CLOUD_SERVICE_PROVIDERS },
     { id: "custom", providers: CUSTOM_SERVICE_PROVIDERS },
   ];
@@ -120,6 +123,7 @@ const PROVIDER_CAPABILITIES: Readonly<
   Record<ServiceProvider, ProviderCapabilities>
 > = {
   appleSpeech: { sourceLanguages: [], targetLanguages: ["original"], translationModes: ["turbo"] },
+  tinyAsr: { sourceLanguages: TINY_ASR_SOURCE_LANGUAGES, targetLanguages: ["original"], translationModes: ["turbo"] },
   customDashScopeASR: { sourceLanguages: CUSTOM_CONFIGURABLE_SOURCES, targetLanguages: ["original"], translationModes: ["turbo"] },
   customOpenAIASR: { sourceLanguages: CUSTOM_CONFIGURABLE_SOURCES, targetLanguages: ["original"], translationModes: ["turbo"] },
   customOpenAIHttpASR: { sourceLanguages: CUSTOM_CONFIGURABLE_SOURCES, targetLanguages: ["original"], translationModes: ["turbo"] },
@@ -385,7 +389,7 @@ function declaredCustomSources(profile: ServiceProfile, sources: readonly Source
 }
 
 export function isStandaloneAsrProvider(provider: ServiceProvider): boolean {
-  return provider === "appleSpeech" || provider === "openRouterRealtimeAsr" || isCustomSpeechProvider(provider);
+  return provider === "appleSpeech" || provider === "tinyAsr" || provider === "openRouterRealtimeAsr" || isCustomSpeechProvider(provider);
 }
 
 export function credentialStateForTarget(profile: ServiceProfile | undefined, target: TargetLanguage): CredentialState {
@@ -477,9 +481,9 @@ function capabilitiesForSettings(
     (profile.provider !== "xAIRealtime" || (native.xaiSpeechMode ?? "voice") === (profile.xaiSpeechMode ?? "voice")) &&
     (!supportsSpeechTranslationMode(profile.provider) || (native.speechTranslationMode ?? "simultaneous") === (profile.speechTranslationMode ?? "simultaneous")) &&
     (profile.provider !== "alibabaCloud" || textTranslationForProfile(profile) !== "followService" || (native.qwenMtModel ?? "lite") === (profile.qwenMtModel ?? "lite")) &&
-    Array.isArray(native.sourceLanguages) && (profile.provider === "appleSpeech" || appleTranslation || native.sourceLanguages.length > 0) &&
+    Array.isArray(native.sourceLanguages) && (profile.provider === "appleSpeech" || profile.provider === "tinyAsr" || appleTranslation || native.sourceLanguages.length > 0) &&
     Array.isArray(native.targetLanguages) && native.targetLanguages.length > 0 &&
-    native.sourceLanguages.every((code) => SOURCE_CODES.has(code) && ((profile.provider !== "appleSpeech" && (!appleTranslation || target === "original")) || code !== "auto")) &&
+    native.sourceLanguages.every((code) => SOURCE_CODES.has(code) && (((profile.provider !== "appleSpeech" && profile.provider !== "tinyAsr") && (!appleTranslation || target === "original")) || code !== "auto")) &&
     native.targetLanguages.every((code) => TARGET_CODES.has(code))
   ) {
     return {

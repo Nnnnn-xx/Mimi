@@ -271,12 +271,17 @@ impl SessionManager {
         {
             return false;
         }
-        let records_network_latency = self
-            .active_settings
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_none_or(|configuration| configuration.provider != ProviderKind::AppleSpeech);
+        let records_network_latency =
+            self.active_settings
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_none_or(|configuration| {
+                    !matches!(
+                        configuration.provider,
+                        ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+                    )
+                });
         let mut maximum_latency_ms = 0;
         let sources = self.sources();
         let mut completed_sources = 0;

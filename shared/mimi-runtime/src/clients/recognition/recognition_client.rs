@@ -6,6 +6,7 @@ use super::custom_speech_client::{CustomSpeechClient, CustomSpeechClientError};
 use super::elevenlabs_scribe_client::{ElevenLabsScribeClient, ElevenLabsScribeClientError};
 use super::gemini_transcribe_client::{GeminiTranscribeClient, GeminiTranscribeClientError};
 use super::openai_http_asr_client::{OpenAIHttpAsrClient, OpenAIHttpAsrClientError};
+use super::tinyasr_client::TinyAsrClient;
 use super::xai_stt_client::{XaiSttClient, XaiSttClientError};
 use crate::clients::transport::provider_events::ProviderEventSender;
 use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
@@ -19,6 +20,8 @@ use thiserror::Error;
 pub enum RecognitionClientError {
     #[error("{0}")]
     Apple(String),
+    #[error("{0}")]
+    TinyAsr(String),
     #[error("{0}")]
     Alibaba(#[from] Audio3ASRClientError),
     #[error("{0}")]
@@ -75,6 +78,10 @@ impl RecognitionClientError {
 
     pub fn is_invalid_configuration(&self) -> bool {
         if matches!(self, Self::Apple(label) if matches!(label.as_str(), "apple_speech_unavailable" | "apple_speech_language_unsupported" | "apple_speech_assets_missing" | "apple_speech_status_failed"))
+        {
+            return true;
+        }
+        if matches!(self, Self::TinyAsr(label) if matches!(label.as_str(), "tinyasr_pack_not_installed" | "tinyasr_pack_downloading" | "tinyasr_language_unsupported" | "tinyasr_recognition_unavailable"))
         {
             return true;
         }
@@ -149,6 +156,7 @@ impl RecognitionClientError {
 #[derive(Clone)]
 pub enum RecognitionClient {
     Apple(AppleSpeechClient),
+    TinyAsr(TinyAsrClient),
     Audio3(Audio3ASRClient),
     OpenAI(CustomSpeechClient),
     OpenAIHttp(OpenAIHttpAsrClient),
@@ -160,7 +168,7 @@ pub enum RecognitionClient {
 impl RecognitionClient {
     pub(crate) fn network_endpoint(&self) -> Option<url::Url> {
         match self {
-            Self::Apple(_) => None,
+            Self::Apple(_) | Self::TinyAsr(_) => None,
             Self::Audio3(client) => Some(client.network_endpoint()),
             Self::OpenAI(client) => Some(client.network_endpoint()),
             Self::OpenAIHttp(client) => Some(client.network_endpoint()),
@@ -248,6 +256,12 @@ impl RecognitionClient {
                 ProviderKind::AppleSpeech,
                 crate::core::services::credentials::ProviderCredentials::AppleSpeech,
             ) => Ok(Self::Apple(AppleSpeechClient::new(
+                configuration.source_language,
+            ))),
+            (
+                ProviderKind::TinyAsr,
+                crate::core::services::credentials::ProviderCredentials::TinyAsr,
+            ) => Ok(Self::TinyAsr(TinyAsrClient::new(
                 configuration.source_language,
             ))),
             (
@@ -344,6 +358,7 @@ impl RecognitionClient {
     pub fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
         match self {
             Self::Apple(_) => Ok(()),
+            Self::TinyAsr(client) => client.set_network(network),
             Self::Audio3(client) => client.set_network(network),
             Self::OpenAI(client) => client.set_network(network),
             Self::OpenAIHttp(client) => client.set_network(network),
@@ -356,6 +371,7 @@ impl RecognitionClient {
     pub fn set_audio_pending_gate(&self, gate: PendingPcmGate) {
         match self {
             Self::Apple(_) => {}
+            Self::TinyAsr(client) => client.set_audio_pending_gate(gate),
             Self::Audio3(client) => client.set_audio_pending_gate(gate),
             Self::OpenAI(client) => client.set_audio_pending_gate(gate),
             Self::OpenAIHttp(client) => client.set_audio_pending_gate(gate),
@@ -368,6 +384,7 @@ impl RecognitionClient {
     pub async fn set_event_sender(&self, events: ProviderEventSender) {
         match self {
             Self::Apple(client) => client.set_event_sender(events),
+            Self::TinyAsr(client) => client.set_event_sender(events),
             Self::Audio3(client) => client.set_event_sender(events).await,
             Self::OpenAI(client) => client.set_event_sender(events).await,
             Self::OpenAIHttp(client) => client.set_event_sender(events).await,
@@ -380,6 +397,7 @@ impl RecognitionClient {
     pub async fn connect(&self, task_id: &str) -> Result<(), RecognitionClientError> {
         match self {
             Self::Apple(client) => client.connect().await,
+            Self::TinyAsr(client) => client.connect().await,
             Self::Audio3(client) => client.connect(task_id).await.map_err(Into::into),
             Self::OpenAI(client) => client.connect(task_id).await.map_err(Into::into),
             Self::OpenAIHttp(client) => client.connect(task_id).await.map_err(Into::into),
@@ -392,6 +410,7 @@ impl RecognitionClient {
     pub async fn connect_for_probe(&self, task_id: &str) -> Result<(), RecognitionClientError> {
         match self {
             Self::Apple(client) => client.connect().await,
+            Self::TinyAsr(client) => client.connect_for_probe().await,
             Self::Audio3(client) => client.connect_for_probe(task_id).await.map_err(Into::into),
             Self::OpenAI(client) => client.connect_for_probe(task_id).await.map_err(Into::into),
             Self::OpenAIHttp(client) => client.connect_for_probe(task_id).await.map_err(Into::into),
@@ -404,6 +423,7 @@ impl RecognitionClient {
     pub async fn send_audio(&self, pcm: &[u8]) -> Result<(), RecognitionClientError> {
         match self {
             Self::Apple(client) => client.send_audio(pcm).await,
+            Self::TinyAsr(client) => client.send_audio(pcm).await,
             Self::Audio3(client) => client.send_audio(pcm).await.map_err(Into::into),
             Self::OpenAI(client) => client.send_audio(pcm).await.map_err(Into::into),
             Self::OpenAIHttp(client) => client.send_audio(pcm).await.map_err(Into::into),
@@ -416,6 +436,7 @@ impl RecognitionClient {
     pub async fn ping(&self, timeout: Duration) -> Result<(), RecognitionClientError> {
         match self {
             Self::Apple(client) => client.ping(),
+            Self::TinyAsr(client) => client.ping(timeout).await,
             Self::Audio3(client) => client.ping(timeout).await.map_err(Into::into),
             Self::OpenAI(client) => client.ping(timeout).await.map_err(Into::into),
             Self::OpenAIHttp(client) => client.ping(timeout).await.map_err(Into::into),
@@ -428,6 +449,7 @@ impl RecognitionClient {
     pub async fn finish(&self, timeout: Duration) {
         match self {
             Self::Apple(client) => client.finish(timeout).await,
+            Self::TinyAsr(client) => client.finish(timeout).await,
             Self::Audio3(client) => client.finish(timeout).await,
             Self::OpenAI(client) => client.finish(timeout).await,
             Self::OpenAIHttp(client) => client.finish(timeout).await,
@@ -440,6 +462,7 @@ impl RecognitionClient {
     pub async fn disconnect(&self) {
         match self {
             Self::Apple(client) => client.disconnect().await,
+            Self::TinyAsr(client) => client.disconnect().await,
             Self::Audio3(client) => client.disconnect().await,
             Self::OpenAI(client) => client.disconnect().await,
             Self::OpenAIHttp(client) => client.disconnect().await,
@@ -452,6 +475,7 @@ impl RecognitionClient {
     pub async fn clear_content(&self) -> u64 {
         match self {
             Self::Apple(client) => client.clear_content(),
+            Self::TinyAsr(client) => client.clear_content(),
             Self::Audio3(client) => client.clear_content().await,
             Self::OpenAI(client) => client.clear_content().await,
             Self::OpenAIHttp(client) => client.clear_content().await,
@@ -464,6 +488,7 @@ impl RecognitionClient {
     pub fn content_revision(&self) -> u64 {
         match self {
             Self::Apple(client) => client.content_revision(),
+            Self::TinyAsr(client) => client.content_revision(),
             Self::Audio3(client) => client.content_revision(),
             Self::OpenAI(client) => client.content_revision(),
             Self::OpenAIHttp(client) => client.content_revision(),

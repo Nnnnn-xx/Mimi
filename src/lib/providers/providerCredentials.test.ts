@@ -23,6 +23,15 @@ it("switches to Apple without leaking old text fields or requiring a missing clo
   expect(buildTextTranslationCredentials({ ...profile, provider: "appleSpeech" }, { ...draft, apiKey: "never-text" }, "apple")).toMatchObject({ apiKey: "", token: "" });
 });
 
+it("has no TinyAsr speech credentials", () => {
+  const profile = { id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "present", speechCredentialState: "present" } as const;
+  expect(credentialFieldsForProvider("tinyAsr")).toEqual([]);
+  expect(buildProviderCredentials("tinyAsr", emptyCredentialDraft())).toBeNull();
+  expect(buildProviderProbeCredentials("tinyAsr", emptyCredentialDraft())).toBeNull();
+  expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), endpoint: "http://127.0.0.1:18080/v1", model: "synthetic-model", apiKey: "never-send-asr-key" }, "openAICompatible"))
+    .toMatchObject({ kind: "alibabaTranslation", apiKey: "", endpoint: "http://127.0.0.1:18080/v1", token: "", model: "synthetic-model" });
+});
+
 it("has no Apple speech credentials while preserving independent optional-auth text translation", () => {
   const profile = { id: "apple", name: "Apple Speech", provider: "appleSpeech", credentialState: "missing", textCredentialState: "missing" } as const;
   expect(credentialFieldsForProvider("appleSpeech")).toEqual([]);

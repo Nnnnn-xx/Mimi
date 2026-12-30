@@ -188,7 +188,12 @@ pub(super) fn profile_selection_preferences(
     profile: &ServiceProfile,
     source_language: Option<SourceLanguage>,
 ) -> Result<Preferences, String> {
-    if source_language.is_some() && profile.provider != ProviderKind::AppleSpeech {
+    if source_language.is_some()
+        && !matches!(
+            profile.provider,
+            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+        )
+    {
         return Err("apple_speech_source_override_invalid".into());
     }
     if source_language.is_none() {
@@ -203,14 +208,24 @@ pub(super) fn profile_selection_preferences(
     normalize_preferences_value(&mut prefs, profile);
     if let Some(source) = source_language {
         if source == SourceLanguage::Automatic {
-            return Err("apple_speech_language_unsupported".into());
+            return Err(if profile.provider == ProviderKind::TinyAsr {
+                "tinyasr_language_unsupported"
+            } else {
+                "apple_speech_language_unsupported"
+            }
+            .into());
         }
         if !profile
             .capabilities(prefs.target_language)
             .source_languages
             .contains(&source)
         {
-            return Err("apple_speech_translation_language_unsupported".into());
+            return Err(if profile.provider == ProviderKind::TinyAsr {
+                "tinyasr_translation_language_unsupported"
+            } else {
+                "apple_speech_translation_language_unsupported"
+            }
+            .into());
         }
         prefs.source_language = source;
     }

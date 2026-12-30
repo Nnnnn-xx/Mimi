@@ -169,7 +169,8 @@ impl ProviderKind {
             | Self::CustomOpenAIHttpASR
             | Self::OpenRouter
             | Self::OpenRouterRealtimeAsr
-            | Self::AppleSpeech => custom_speech_capabilities(
+            | Self::AppleSpeech
+            | Self::TinyAsr => custom_speech_capabilities(
                 self,
                 TextTranslation::FollowService,
                 TargetLanguage::Original,
@@ -203,7 +204,13 @@ pub(super) fn custom_speech_capabilities(
     if target == TargetLanguage::Original {
         capabilities.source_languages = SourceLanguage::ALL.to_vec();
     }
-    if provider == ProviderKind::AppleSpeech
+    if provider == ProviderKind::TinyAsr {
+        let tiny_asr_sources = crate::tinyasr::source_languages();
+        capabilities.source_languages = tiny_asr_sources
+            .into_iter()
+            .filter(|language| capabilities.source_languages.contains(language))
+            .collect();
+    } else if provider == ProviderKind::AppleSpeech
         || (route == TextTranslation::Apple && target.translates_audio())
     {
         capabilities

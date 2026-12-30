@@ -47,6 +47,7 @@
     <string name="translation_setup_volcano_help">Volcano Ark에서 프로젝트를 선택하고 API 키를 만들어 여기에 붙여넣으세요. 활성화한 모델 또는 추론 엔드포인트 ID를 입력하세요. 기본값은 베이징 일반 API이며 Coding 요금제나 Doubao 음성 키는 사용할 수 없습니다.</string>
     <string name="translation_setup_ollama_help">Ollama를 설치하고 사용할 로컬 모델을 다운로드한 뒤 먼저 실행하세요. 전체 로컬 모델 이름을 여기에 입력하세요. 기본 로컬 서버에는 API 키가 필요 없으며 Ollama 클라우드 키를 만들 필요도 없습니다.</string>
     <string name="provider_group_cloud">클라우드 서비스</string>
+    <string name="provider_group_local">기기 내 처리</string>
     <string name="provider_group_more_cloud">기타 클라우드 서비스</string>
     <string name="provider_group_more_cloud_help">이 서비스들은 중국 본토 리전 엔드포인트를 사용하며 일반적으로 중국 본토 계정과 실명 인증이 필요합니다.</string>
     <string name="provider_group_custom">사용자 지정 음성 인식</string>
@@ -96,4 +97,22 @@
     <string name="provider_model_unavailable">모델을 사용할 수 없습니다. 모델 ID와 계정 권한을 확인하세요.</string>
     <string name="provider_timeout">응답 시간이 초과되었습니다. 네트워크를 확인한 후 다시 시도하세요.</string>
     <string name="provider_unreachable">서비스에 연결할 수 없습니다. 네트워크와 서비스 주소를 확인하세요.</string>
+    <string name="speech_tinyasr_name">TinyAsr</string>
+    <string name="speech_tinyasr_detail">기기 내 로컬 음성 인식입니다.\n번역에는 별도의 텍스트 번역 서비스를 선택하세요.</string>
+    <string name="speech_tinyasr_help">언어 팩을 사용할 소스 언어를 선택하세요. 팩은 요청할 때만 다운로드됩니다.</string>
+    <string name="speech_tinyasr_pack_label">언어 팩</string>
+    <string name="speech_tinyasr_pack_not_installed">설치되지 않음</string>
+    <string name="speech_tinyasr_pack_downloading">다운로드 중</string>
+    <string name="speech_tinyasr_pack_installed">설치됨</string>
+    <string name="speech_tinyasr_pack_size">크기</string>
+    <string name="speech_tinyasr_loading">언어 팩 확인 중…</string>
+    <string name="speech_tinyasr_load_failed">언어 팩을 확인할 수 없습니다. 다시 시도하세요.</string>
+    <string name="speech_tinyasr_unavailable">이 기기에서는 TinyAsr를 사용할 수 없습니다.</string>
+    <string name="speech_tinyasr_assets_missing">이 언어 팩이 설치되지 않았습니다. TinyAsr 설정을 열어 다운로드하세요.</string>
+    <string name="speech_tinyasr_language_unsupported">TinyAsr가 이 소스 언어를 지원하지 않습니다.</string>
+    <string name="speech_tinyasr_translation_language_unsupported">선택한 텍스트 번역 서비스가 이 소스 언어를 지원하지 않습니다.</string>
+    <string name="speech_tinyasr_open_resources">TinyAsr 설정 열기</string>
+    <string name="speech_tinyasr_language_selected">소스 언어가 설정되었습니다.</string>
+    <string name="speech_tinyasr_recognition_failed">TinyAsr 인식에 실패했습니다. 자막을 다시 시작하고 재시도하세요.</string>
+    <string name="speech_tinyasr_resources_help">TinyAsr 언어 팩이 지원하는 소스 언어를 선택하세요.</string>
 </resources>

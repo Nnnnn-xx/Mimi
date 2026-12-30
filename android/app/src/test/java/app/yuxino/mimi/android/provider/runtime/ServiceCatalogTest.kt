@@ -32,7 +32,7 @@ class ServiceCatalogTest {
     }
 
     @Test fun catalogHasAllDesktopServicesAndPreservesExistingIds() {
-        assertEquals(12,ServiceProvider.entries.size)
+        assertEquals(13,ServiceProvider.entries.size)
         assertEquals("openRouter", ServiceProvider.OPENROUTER.wireProvider)
         val openRouterSources = ServiceProvider.OPENROUTER.sources
         assertTrue(openRouterSources.contains("en") && openRouterSources.contains("zh") && openRouterSources.contains("auto"))
@@ -110,7 +110,8 @@ class ServiceCatalogTest {
     }
 
     @Test fun providerGroupsAndPresetsUseOneInternationalFirstOrderWithoutDroppingAnyService() {
-        assertEquals(listOf("cloud", "moreCloud", "custom"), SERVICE_PROVIDER_GROUPS.map { it.id })
+        assertEquals(listOf("cloud", "local", "moreCloud", "custom"), SERVICE_PROVIDER_GROUPS.map { it.id })
+        assertEquals(listOf(ServiceProvider.TINYASR), SERVICE_PROVIDER_GROUPS[1].providers)
         assertEquals(listOf(ServiceProvider.OPENAI, ServiceProvider.GEMINI, ServiceProvider.XAI, ServiceProvider.OPENROUTER, ServiceProvider.AZURE),
             SERVICE_PROVIDER_GROUPS.first().providers)
         assertEquals(listOf(ServiceProvider.CUSTOM_HTTP), SERVICE_PROVIDER_GROUPS.last().providers)

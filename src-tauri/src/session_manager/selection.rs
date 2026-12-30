@@ -413,6 +413,9 @@ impl SessionManager {
             None
         };
         let live = action != ProfileSwitchAction::SelectOnly;
+        if profile.provider == ProviderKind::TinyAsr {
+            crate::tinyasr::validate_source(selection.source_language, live)?;
+        }
         if profile.text_translation() == crate::core::services::provider::TextTranslation::Apple {
             if self.is_ui_test() && selection.target_language.translates_audio() {
                 return Err("apple_translation_unavailable".into());
@@ -549,6 +552,12 @@ impl SessionManager {
             .map_err(|_| "source_switch_profile".to_string())?;
         let provider = profile.effective_provider();
         let prefs = self.settings.preferences();
+        if provider == ProviderKind::TinyAsr {
+            crate::tinyasr::validate_source(
+                language,
+                self.has_active_session() || self.is_paused(),
+            )?;
+        }
         if provider == ProviderKind::AppleSpeech {
             if self.is_ui_test() {
                 return Err("apple_speech_ui_test_unavailable".into());
@@ -693,6 +702,12 @@ impl SessionManager {
             .ok_or("target_switch_unsupported")?;
         if prefs.target_language == target {
             return Ok(());
+        }
+        if profile.provider == ProviderKind::TinyAsr {
+            crate::tinyasr::validate_source(
+                prefs.source_language,
+                self.has_active_session() || self.is_paused(),
+            )?;
         }
         if profile.provider == ProviderKind::AppleSpeech {
             if self.is_ui_test() {

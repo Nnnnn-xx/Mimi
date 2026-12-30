@@ -181,6 +181,7 @@ class ServiceSettingsActivity : AppCompatActivity() {
             tag = "profile-name"; setText(editorDraft?.name ?: profile?.name ?: speechProviderName(this@ServiceSettingsActivity, provider))
             filters = arrayOf(android.text.InputFilter.LengthFilter(80))
         }
+        if (provider == ServiceProvider.TINYASR) addTinyAsrStatus(content)
         if (provider.pickerEntry == ServiceProvider.OPENROUTER) {
             openRouterModeButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 tag = "openrouter-edit-mode"
@@ -417,6 +418,27 @@ class ServiceSettingsActivity : AppCompatActivity() {
         },LinearLayout.LayoutParams(-1,-2))
         root.addView(footer); setContentView(root); applySystemBarInsets()
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+    private fun addTinyAsrStatus(content: LinearLayout) {
+        content.addView(HelpUi.heading(this, getString(R.string.speech_tinyasr_name), getString(R.string.speech_tinyasr_help), 18f, "tinyasr-help"))
+        val source = SettingsStore.sourceLang(this)
+        val support = runCatching { NativeRuntimeConfiguration.tinyAsrSupport() }.getOrNull()
+        val languages = support?.optJSONArray("languages")
+        val language = if (languages == null) null else (0 until languages.length()).map { languages.getJSONObject(it) }
+            .firstOrNull { it.optString("sourceLanguage") == source }
+        val statusRes = when (language?.optString("status")) {
+            "installed" -> R.string.speech_tinyasr_pack_installed
+            "downloading" -> R.string.speech_tinyasr_pack_downloading
+            else -> R.string.speech_tinyasr_pack_not_installed
+        }
+        val text = if (language == null) getString(R.string.speech_tinyasr_language_unsupported) else {
+            val size = String.format(java.util.Locale.US, "%.1f MB", language.optLong("packSizeBytes") / 1048576.0)
+            "${getString(R.string.speech_tinyasr_pack_label)}: ${language.optString("packId")} · $size · ${getString(statusRes)}"
+        }
+        content.addView(android.widget.TextView(this).apply {
+            tag = "tinyasr-pack-status"; text = text; textSize = 16f
+            setTextColor(ContextCompat.getColor(context, R.color.mimi_text))
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
     }
     private fun chooseOpenRouterMode() {
         if (MimiService.isSessionBusy || storageUnavailable) return

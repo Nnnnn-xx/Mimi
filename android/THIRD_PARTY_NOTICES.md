@@ -6,6 +6,18 @@ inventory and complete upstream license texts are in
 [native-licenses/shared-core.txt](native-licenses/shared-core.txt). This file
 is also packaged in every Android APK as `assets/shared-core.txt`.
 
+## TinyAsr
+
+Android uses `tinyasr` 0.1.0 from
+[dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) at commit
+`c2e03f26442ab2e4b9e14c3919a85eede2f86d84` under the Apache License 2.0.
+The complete crate license text is included in
+[native-licenses/shared-core.txt](native-licenses/shared-core.txt).
+TinyAsr Language Pack model files from
+[TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)
+at revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` are downloaded only on
+explicit user action and are also distributed under the Apache License 2.0.
+
 ## QR image import
 
 The offline preset reader uses [quirc](https://github.com/dlbeer/quirc/tree/92ebeb5430247769c13c7836e6855fd75b75c850)

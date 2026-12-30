@@ -47,6 +47,7 @@
     <string name="translation_setup_volcano_help">Pilih proyek di Volcano Ark, buat kunci API, lalu tempel di sini. Masukkan ID model atau endpoint inferensi yang diaktifkan. Preset menggunakan API biasa Beijing; kunci paket Coding atau Doubao Speech tidak dapat digunakan sebagai pengganti.</string>
     <string name="translation_setup_ollama_help">Instal Ollama, unduh model lokal, lalu jalankan terlebih dahulu. Masukkan nama lengkap model lokal di sini. Server lokal bawaan tidak memerlukan kunci API; Anda tidak perlu membuat kunci cloud Ollama.</string>
     <string name="provider_group_cloud">Layanan cloud</string>
+    <string name="provider_group_local">Di perangkat</string>
     <string name="provider_group_more_cloud">Layanan cloud lainnya</string>
     <string name="provider_group_more_cloud_help">Layanan ini terhubung ke endpoint regional Tiongkok daratan dan biasanya memerlukan akun Tiongkok daratan dengan verifikasi identitas asli.</string>
     <string name="provider_group_custom">Pengenalan kustom</string>
@@ -96,4 +97,22 @@
     <string name="provider_model_unavailable">Model tidak tersedia. Periksa ID model dan izin akun.</string>
     <string name="provider_timeout">Waktu tunggu habis. Periksa koneksi dan coba lagi.</string>
     <string name="provider_unreachable">Tidak dapat terhubung ke layanan. Periksa koneksi dan alamat layanan.</string>
+    <string name="speech_tinyasr_name">TinyAsr</string>
+    <string name="speech_tinyasr_detail">Pengenalan suara lokal di perangkat.\nPilih layanan terjemahan teks terpisah untuk terjemahan.</string>
+    <string name="speech_tinyasr_help">Pilih bahasa sumber untuk memakai paket bahasanya. Paket hanya diunduh saat Anda memintanya.</string>
+    <string name="speech_tinyasr_pack_label">Paket bahasa</string>
+    <string name="speech_tinyasr_pack_not_installed">Belum terpasang</string>
+    <string name="speech_tinyasr_pack_downloading">Mengunduh</string>
+    <string name="speech_tinyasr_pack_installed">Terpasang</string>
+    <string name="speech_tinyasr_pack_size">Ukuran</string>
+    <string name="speech_tinyasr_loading">Memeriksa paket bahasa…</string>
+    <string name="speech_tinyasr_load_failed">Tidak dapat memeriksa paket bahasa. Coba lagi.</string>
+    <string name="speech_tinyasr_unavailable">TinyAsr tidak tersedia di perangkat ini.</string>
+    <string name="speech_tinyasr_assets_missing">Paket bahasa ini belum terpasang. Buka pengaturan TinyAsr untuk mengunduhnya.</string>
+    <string name="speech_tinyasr_language_unsupported">TinyAsr tidak mendukung bahasa sumber ini.</string>
+    <string name="speech_tinyasr_translation_language_unsupported">Layanan terjemahan teks yang dipilih tidak mendukung bahasa sumber ini.</string>
+    <string name="speech_tinyasr_open_resources">Buka pengaturan TinyAsr</string>
+    <string name="speech_tinyasr_language_selected">Bahasa sumber ditetapkan.</string>
+    <string name="speech_tinyasr_recognition_failed">Pengenalan TinyAsr gagal. Mulai ulang takarir dan coba lagi.</string>
+    <string name="speech_tinyasr_resources_help">Pilih bahasa sumber yang dicakup paket bahasa TinyAsr.</string>
 </resources>

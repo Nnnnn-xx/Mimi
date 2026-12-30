@@ -47,6 +47,8 @@ import {
 import { AlibabaRealtimeSettings } from "./providers/alibaba/AlibabaRealtimeSettings";
 import { AppleSpeechSettings } from "./providers/apple/AppleSpeechSettings";
 import type { useAppleSpeechSupport } from "./providers/apple/useAppleSpeechSupport";
+import { TinyAsrSettings } from "./providers/tinyasr/TinyAsrSettings";
+import type { TinyAsrSupportState } from "./providers/tinyasr/useTinyAsrSupport";
 import { OpenRouterModeSettings } from "./providers/OpenRouterModeSettings";
 import { QwenMTModelSettings } from "./providers/QwenMTModelSettings";
 import { SpeechEndpointOverrideSettings } from "./providers/SpeechEndpointOverrideSettings";
@@ -62,6 +64,7 @@ interface ServiceProfileEditorProps {
   profile: ServiceProfile;
   settings: SettingsSnapshot;
   apple: ReturnType<typeof useAppleSpeechSupport>;
+  tinyAsr: TinyAsrSupportState;
   hidden: boolean;
   singleProfile: boolean;
   visible: boolean;
@@ -111,6 +114,7 @@ export function ServiceProfileEditor({
   profile,
   settings,
   apple,
+  tinyAsr,
   hidden,
   singleProfile,
   visible,
@@ -157,6 +161,7 @@ export function ServiceProfileEditor({
     hasIndependentTextProxy &&
     textTranslationForProfile(profile) !== "apple" &&
     (!isIndependentAsrProfile(profile) || textTranslationForProfile(profile) !== "followService");
+  const nativeSpeech = profile.provider === "appleSpeech" || profile.provider === "tinyAsr";
 
   const SelectedCredentialEditor =
     profile.provider === "appleSpeech"
@@ -236,7 +241,7 @@ export function ServiceProfileEditor({
                 {credentialState !== "present" && (
                   <CredentialBadge
                     state={credentialState}
-                    nativeSpeech={profile.provider === "appleSpeech"}
+                    nativeSpeech={nativeSpeech}
                   />
                 )}
                 {profile.id === settings.activeProfileId && (
@@ -334,7 +339,45 @@ export function ServiceProfileEditor({
           </ServiceEditorModule>
         )}
         <div className="service-detail__connection service-editor-module service-editor-module--connection">
-          <SelectedCredentialEditor
+          {profile.provider === "tinyAsr" ? (
+            <TinyAsrSettings
+              support={tinyAsr.support}
+              settings={settings}
+              requiresStop={requiresStop}
+              loading={tinyAsr.loading}
+              failed={tinyAsr.failed}
+              sourceLanguage={settings.sourceLanguage}
+              targetLanguage={settings.targetLanguage}
+              translationLanguageControls={profile.id === settings.activeProfileId ? () => (
+                <ProfileLanguageSettings settings={settings} embedded hideSourceLanguage busy={selectionDisabled} />
+              ) : undefined}
+              speechModeSettings={speechModeSettings}
+              resourceRefreshDisabled={actionPending}
+              languageChangesDisabled={selectionDisabled}
+              onRetry={tinyAsr.refresh}
+              onBusyChange={(busy) => onPrepareResourceBusyChange(profile.id, busy)}
+              onNativeTranslationBusyChange={onNativeTranslationBusyChange}
+              onNativeTranslationPrepared={() => onNativeTranslationPrepared(profile.id)}
+              onSelectProfile={onSelectAppleProfile}
+              connectionCheck={(draft: ProviderCredentialsInput | null | undefined, sourceLanguage?: SourceLanguage) =>
+                renderConnectionCheck(profile, "speech", draft, sourceLanguage)}
+              textConnectionCheck={(draft) => renderConnectionCheck(profile, "text", draft)}
+              key={`${profile.id}:${profile.provider}`}
+              profile={profile}
+              inputId={`profile-api-key-${profile.id}`}
+              disabled={mutationsDisabled}
+              busy={credentialBusy}
+              visible={visible}
+              feedback={feedback}
+              onSaveTranslationName={(route, name) => onSaveTranslationName(profile, route, name)}
+              onSaveRecognitionName={(name: string) => onSaveRecognitionName(profile.id, name)}
+              onSave={(replacement) => onSaveCredential(profile.id, replacement)}
+              onRequestDelete={() => onRequestCredentialDelete(profile.id)}
+              onConfirmDelete={() => onConfirmCredentialDelete(profile.id)}
+              confirmingDelete={confirmingCredentialDelete}
+              onCancelDelete={onCancelCredentialDelete}
+            />
+          ) : <SelectedCredentialEditor
             support={apple.support}
             settings={settings}
             requiresStop={requiresStop}
@@ -380,7 +423,7 @@ export function ServiceProfileEditor({
             onConfirmDelete={() => onConfirmCredentialDelete(profile.id)}
             confirmingDelete={confirmingCredentialDelete}
             onCancelDelete={onCancelCredentialDelete}
-          />
+          />}
         </div>
         {isCustomSpeechProvider(profile.provider) && (
           <CustomSpeechLanguageSettings
@@ -399,10 +442,10 @@ export function ServiceProfileEditor({
             onSave={(preset) => onSaveLanguagePreset(profile.id, preset)}
           />
         </ServiceEditorModule>
-        {(profile.provider !== "appleSpeech" || hasRemoteTextProxy) && (
+        {(!nativeSpeech || hasRemoteTextProxy) && (
           <section className="service-proxies" aria-label={I18N.settings.networkProxyTitle}>
             <h3>{I18N.settings.networkProxyTitle}</h3>
-            {profile.provider !== "appleSpeech" && (
+            {!nativeSpeech && (
               <NetworkProxySettings
                 key={`${profile.id}-speech-proxy`}
                 embedded

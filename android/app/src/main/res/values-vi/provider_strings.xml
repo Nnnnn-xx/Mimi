@@ -47,6 +47,7 @@
     <string name="translation_setup_volcano_help">Chọn một dự án trong Volcano Ark, tạo khóa API rồi dán vào đây. Nhập ID mô hình hoặc điểm cuối suy luận đã bật. Cấu hình sẵn dùng API thông thường tại Bắc Kinh; không thể thay thế bằng khóa gói Coding hoặc Doubao Speech.</string>
     <string name="translation_setup_ollama_help">Cài đặt Ollama, tải mô hình cục bộ và chạy trước. Nhập tên đầy đủ của mô hình cục bộ vào đây. Máy chủ cục bộ mặc định không cần khóa API; bạn không cần tạo khóa đám mây Ollama.</string>
     <string name="provider_group_cloud">Dịch vụ đám mây</string>
+    <string name="provider_group_local">Trên thiết bị</string>
     <string name="provider_group_more_cloud">Thêm dịch vụ đám mây</string>
     <string name="provider_group_more_cloud_help">Các dịch vụ này kết nối đến điểm cuối khu vực Trung Quốc đại lục và thường yêu cầu tài khoản Trung Quốc đại lục đã xác minh danh tính thật.</string>
     <string name="provider_group_custom">Nhận dạng tùy chỉnh</string>
@@ -96,4 +97,22 @@
     <string name="provider_model_unavailable">Không thể dùng mô hình. Hãy kiểm tra ID mô hình và quyền của tài khoản.</string>
     <string name="provider_timeout">Đã hết thời gian chờ phản hồi. Hãy kiểm tra kết nối rồi thử lại.</string>
     <string name="provider_unreachable">Không thể kết nối đến dịch vụ. Hãy kiểm tra mạng và địa chỉ dịch vụ.</string>
+    <string name="speech_tinyasr_name">TinyAsr</string>
+    <string name="speech_tinyasr_detail">Nhận dạng giọng nói cục bộ trên thiết bị.\nChọn dịch vụ dịch văn bản riêng để dịch.</string>
+    <string name="speech_tinyasr_help">Chọn ngôn ngữ nguồn để dùng gói ngôn ngữ của nó. Gói chỉ được tải khi bạn yêu cầu.</string>
+    <string name="speech_tinyasr_pack_label">Gói ngôn ngữ</string>
+    <string name="speech_tinyasr_pack_not_installed">Chưa cài đặt</string>
+    <string name="speech_tinyasr_pack_downloading">Đang tải xuống</string>
+    <string name="speech_tinyasr_pack_installed">Đã cài đặt</string>
+    <string name="speech_tinyasr_pack_size">Kích thước</string>
+    <string name="speech_tinyasr_loading">Đang kiểm tra gói ngôn ngữ…</string>
+    <string name="speech_tinyasr_load_failed">Không thể kiểm tra gói ngôn ngữ. Hãy thử lại.</string>
+    <string name="speech_tinyasr_unavailable">TinyAsr không khả dụng trên thiết bị này.</string>
+    <string name="speech_tinyasr_assets_missing">Gói ngôn ngữ này chưa được cài đặt. Mở cài đặt TinyAsr để tải xuống.</string>
+    <string name="speech_tinyasr_language_unsupported">TinyAsr không hỗ trợ ngôn ngữ nguồn này.</string>
+    <string name="speech_tinyasr_translation_language_unsupported">Dịch vụ dịch văn bản đã chọn không hỗ trợ ngôn ngữ nguồn này.</string>
+    <string name="speech_tinyasr_open_resources">Mở cài đặt TinyAsr</string>
+    <string name="speech_tinyasr_language_selected">Đã đặt ngôn ngữ nguồn.</string>
+    <string name="speech_tinyasr_recognition_failed">Nhận dạng TinyAsr thất bại. Khởi động lại phụ đề và thử lại.</string>
+    <string name="speech_tinyasr_resources_help">Chọn ngôn ngữ nguồn được gói ngôn ngữ TinyAsr hỗ trợ.</string>
 </resources>

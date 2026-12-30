@@ -1472,9 +1472,10 @@
     },
     "providerGroupLocal": {
       "scope": [
-        "desktop"
+        "desktop",
+        "android"
       ],
-      "androidResource": null,
+      "androidResource": "provider_group_local",
       "desktopSetting": null,
       "translations": {
         "zh": "本地服务",
@@ -2935,6 +2936,528 @@
         "nl": "De dienst is niet bereikbaar. Controleer je verbinding en het adres van de dienst.",
         "uk": "Не вдалося підключитися до сервісу. Перевірте мережу й адресу сервісу.",
         "ar": "تعذّر الاتصال بالخدمة. تحقّق من اتصال الشبكة وعنوان الخدمة."
+      }
+    },
+    "speechTinyAsrName": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_name",
+      "desktopSetting": "tinyAsrName",
+      "translations": {
+        "zh": "TinyAsr",
+        "zh-TW": "TinyAsr",
+        "en": "TinyAsr",
+        "ja": "TinyAsr",
+        "de": "TinyAsr",
+        "ko": "TinyAsr",
+        "fr": "TinyAsr",
+        "th": "TinyAsr",
+        "ru": "TinyAsr",
+        "es": "TinyAsr",
+        "pt-BR": "TinyAsr",
+        "it": "TinyAsr",
+        "vi": "TinyAsr",
+        "id": "TinyAsr",
+        "tr": "TinyAsr",
+        "pl": "TinyAsr",
+        "nl": "TinyAsr",
+        "uk": "TinyAsr",
+        "ar": "TinyAsr"
+      }
+    },
+    "speechTinyAsrDescription": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_detail",
+      "desktopSetting": "tinyAsrDescription",
+      "translations": {
+        "en": "Local on-device speech recognition.\nChoose a separate text service for translation.",
+        "zh": "本地设备端语音识别。\n需要译文时另选文字翻译服务。",
+        "zh-TW": "本機裝置端語音辨識。\n需要譯文時另選文字翻譯服務。",
+        "ja": "デバイス上のローカル音声認識。\n翻訳には別のテキスト翻訳サービスを選択してください。",
+        "de": "Lokale Spracherkennung auf dem Gerät.\nWählen Sie für Übersetzungen einen separaten Textdienst.",
+        "ko": "기기 내 로컬 음성 인식입니다.\n번역에는 별도의 텍스트 번역 서비스를 선택하세요.",
+        "fr": "Reconnaissance vocale locale sur l’appareil.\nChoisissez un service de traduction textuelle distinct.",
+        "th": "การรู้จำเสียงในเครื่องบนอุปกรณ์\nเลือกบริการแปลข้อความแยกต่างหากสำหรับการแปล",
+        "ru": "Локальное распознавание речи на устройстве.\nДля перевода выберите отдельный сервис перевода текста.",
+        "es": "Reconocimiento de voz local en el dispositivo.\nElige un servicio de traducción de texto aparte.",
+        "pt-BR": "Reconhecimento de fala local no dispositivo.\nEscolha um serviço separado de tradução de texto.",
+        "it": "Riconoscimento vocale locale sul dispositivo.\nScegli un servizio di traduzione testuale separato.",
+        "vi": "Nhận dạng giọng nói cục bộ trên thiết bị.\nChọn dịch vụ dịch văn bản riêng để dịch.",
+        "id": "Pengenalan suara lokal di perangkat.\nPilih layanan terjemahan teks terpisah untuk terjemahan.",
+        "tr": "Cihaz üzerinde yerel konuşma tanıma.\nÇeviri için ayrı bir metin çeviri hizmeti seçin.",
+        "pl": "Lokalne rozpoznawanie mowy na urządzeniu.\nWybierz osobny serwis tłumaczenia tekstu.",
+        "nl": "Lokale spraakherkenning op het apparaat.\nKies een aparte tekstdienst voor vertaling.",
+        "uk": "Локальне розпізнавання мовлення на пристрої.\nДля перекладу виберіть окремий сервіс перекладу тексту.",
+        "ar": "التعرّف على الكلام محلياً على الجهاز.\nاختر خدمة ترجمة نصية منفصلة للترجمة."
+      }
+    },
+    "speechTinyAsrHelp": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_help",
+      "desktopSetting": "tinyAsrHelp",
+      "translations": {
+        "en": "Choose a Source Language to use its Language Pack. Packs are downloaded only when you ask.",
+        "zh": "选择源语言以使用其语言包。语言包仅在您主动下载时才会下载。",
+        "zh-TW": "選擇來源語言以使用其語言包。語言包僅在您主動下載時才會下載。",
+        "ja": "言語パックを使用するには入力言語を選択してください。パックは明示的にダウンロードした場合のみ取得されます。",
+        "de": "Wählen Sie eine Quellsprache für ihr Sprachpaket. Pakete werden nur auf Ihre Anforderung heruntergeladen.",
+        "ko": "언어 팩을 사용할 소스 언어를 선택하세요. 팩은 요청할 때만 다운로드됩니다.",
+        "fr": "Choisissez une langue source pour utiliser son pack linguistique. Les packs ne sont téléchargés que sur demande.",
+        "th": "เลือกภาษาต้นทางเพื่อใช้ชุดภาษา ชุดภาษาจะดาวน์โหลดเมื่อคุณสั่งเท่านั้น",
+        "ru": "Выберите исходный язык, чтобы использовать его языковой пакет. Пакеты загружаются только по вашему запросу.",
+        "es": "Elige un idioma de origen para usar su paquete de idioma. Los paquetes solo se descargan cuando lo solicitas.",
+        "pt-BR": "Escolha um idioma de origem para usar o pacote de idioma. Os pacotes só são baixados quando você solicita.",
+        "it": "Scegli una lingua sorgente per usare il relativo pacchetto linguistico. I pacchetti vengono scaricati solo su richiesta.",
+        "vi": "Chọn ngôn ngữ nguồn để dùng gói ngôn ngữ của nó. Gói chỉ được tải khi bạn yêu cầu.",
+        "id": "Pilih bahasa sumber untuk memakai paket bahasanya. Paket hanya diunduh saat Anda memintanya.",
+        "tr": "Dil paketini kullanmak için bir kaynak dil seçin. Paketler yalnızca istediğinizde indirilir.",
+        "pl": "Wybierz język źródłowy, aby użyć jego pakietu językowego. Pakiety są pobierane tylko na życzenie.",
+        "nl": "Kies een brontaal om het bijbehorende taalpakket te gebruiken. Pakketten worden alleen op verzoek gedownload.",
+        "uk": "Виберіть мову джерела, щоб використовувати її мовний пакет. Пакети завантажуються лише на ваш запит.",
+        "ar": "اختر لغة المصدر لاستخدام حزمة لغتها. لا يتم تنزيل الحزم إلا عند طلبك."
+      }
+    },
+    "speechTinyAsrPackLabel": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_pack_label",
+      "desktopSetting": "tinyAsrPackLabel",
+      "translations": {
+        "en": "Language Pack",
+        "zh": "语言包",
+        "zh-TW": "語言包",
+        "ja": "言語パック",
+        "de": "Sprachpaket",
+        "ko": "언어 팩",
+        "fr": "Pack linguistique",
+        "th": "ชุดภาษา",
+        "ru": "Языковой пакет",
+        "es": "Paquete de idioma",
+        "pt-BR": "Pacote de idioma",
+        "it": "Pacchetto linguistico",
+        "vi": "Gói ngôn ngữ",
+        "id": "Paket bahasa",
+        "tr": "Dil paketi",
+        "pl": "Pakiet językowy",
+        "nl": "Taalpakket",
+        "uk": "Мовний пакет",
+        "ar": "حزمة اللغة"
+      }
+    },
+    "speechTinyAsrPackNotInstalled": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_pack_not_installed",
+      "desktopSetting": "tinyAsrPackNotInstalled",
+      "translations": {
+        "en": "Not installed",
+        "zh": "未安装",
+        "zh-TW": "未安裝",
+        "ja": "未インストール",
+        "de": "Nicht installiert",
+        "ko": "설치되지 않음",
+        "fr": "Non installé",
+        "th": "ยังไม่ได้ติดตั้ง",
+        "ru": "Не установлен",
+        "es": "No instalado",
+        "pt-BR": "Não instalado",
+        "it": "Non installato",
+        "vi": "Chưa cài đặt",
+        "id": "Belum terpasang",
+        "tr": "Yüklü değil",
+        "pl": "Nie zainstalowano",
+        "nl": "Niet geïnstalleerd",
+        "uk": "Не встановлено",
+        "ar": "غير مثبّتة"
+      }
+    },
+    "speechTinyAsrPackDownloading": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_pack_downloading",
+      "desktopSetting": "tinyAsrPackDownloading",
+      "translations": {
+        "en": "Downloading",
+        "zh": "下载中",
+        "zh-TW": "下載中",
+        "ja": "ダウンロード中",
+        "de": "Wird heruntergeladen",
+        "ko": "다운로드 중",
+        "fr": "Téléchargement",
+        "th": "กำลังดาวน์โหลด",
+        "ru": "Загрузка",
+        "es": "Descargando",
+        "pt-BR": "Baixando",
+        "it": "Download in corso",
+        "vi": "Đang tải xuống",
+        "id": "Mengunduh",
+        "tr": "İndiriliyor",
+        "pl": "Pobieranie",
+        "nl": "Downloaden",
+        "uk": "Завантаження",
+        "ar": "جارٍ التنزيل"
+      }
+    },
+    "speechTinyAsrPackInstalled": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_pack_installed",
+      "desktopSetting": "tinyAsrPackInstalled",
+      "translations": {
+        "en": "Installed",
+        "zh": "已安装",
+        "zh-TW": "已安裝",
+        "ja": "インストール済み",
+        "de": "Installiert",
+        "ko": "설치됨",
+        "fr": "Installé",
+        "th": "ติดตั้งแล้ว",
+        "ru": "Установлен",
+        "es": "Instalado",
+        "pt-BR": "Instalado",
+        "it": "Installato",
+        "vi": "Đã cài đặt",
+        "id": "Terpasang",
+        "tr": "Yüklü",
+        "pl": "Zainstalowano",
+        "nl": "Geïnstalleerd",
+        "uk": "Встановлено",
+        "ar": "مثبّتة"
+      }
+    },
+    "speechTinyAsrPackSize": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_pack_size",
+      "desktopSetting": "tinyAsrPackSize",
+      "translations": {
+        "en": "Size",
+        "zh": "大小",
+        "zh-TW": "大小",
+        "ja": "サイズ",
+        "de": "Größe",
+        "ko": "크기",
+        "fr": "Taille",
+        "th": "ขนาด",
+        "ru": "Размер",
+        "es": "Tamaño",
+        "pt-BR": "Tamanho",
+        "it": "Dimensione",
+        "vi": "Kích thước",
+        "id": "Ukuran",
+        "tr": "Boyut",
+        "pl": "Rozmiar",
+        "nl": "Grootte",
+        "uk": "Розмір",
+        "ar": "الحجم"
+      }
+    },
+    "speechTinyAsrLoading": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_loading",
+      "desktopSetting": "tinyAsrLoading",
+      "translations": {
+        "en": "Checking Language Packs…",
+        "zh": "正在检查语言包…",
+        "zh-TW": "正在檢查語言包…",
+        "ja": "言語パックを確認中…",
+        "de": "Sprachpakete werden geprüft…",
+        "ko": "언어 팩 확인 중…",
+        "fr": "Vérification des packs linguistiques…",
+        "th": "กำลังตรวจสอบชุดภาษา…",
+        "ru": "Проверка языковых пакетов…",
+        "es": "Comprobando paquetes de idioma…",
+        "pt-BR": "Verificando pacotes de idioma…",
+        "it": "Verifica dei pacchetti linguistici…",
+        "vi": "Đang kiểm tra gói ngôn ngữ…",
+        "id": "Memeriksa paket bahasa…",
+        "tr": "Dil paketleri denetleniyor…",
+        "pl": "Sprawdzanie pakietów językowych…",
+        "nl": "Taalpakketten controleren…",
+        "uk": "Перевірка мовних пакетів…",
+        "ar": "جارٍ فحص حزم اللغة…"
+      }
+    },
+    "speechTinyAsrLoadFailed": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_load_failed",
+      "desktopSetting": "tinyAsrLoadFailed",
+      "translations": {
+        "en": "Could not check Language Packs. Try again.",
+        "zh": "无法检查语言包，请重试。",
+        "zh-TW": "無法檢查語言包，請重試。",
+        "ja": "言語パックを確認できませんでした。もう一度お試しください。",
+        "de": "Sprachpakete konnten nicht geprüft werden. Erneut versuchen.",
+        "ko": "언어 팩을 확인할 수 없습니다. 다시 시도하세요.",
+        "fr": "Impossible de vérifier les packs linguistiques. Réessayez.",
+        "th": "ไม่สามารถตรวจสอบชุดภาษาได้ โปรดลองอีกครั้ง",
+        "ru": "Не удалось проверить языковые пакеты. Повторите попытку.",
+        "es": "No se pudieron comprobar los paquetes de idioma. Inténtalo de nuevo.",
+        "pt-BR": "Não foi possível verificar os pacotes de idioma. Tente novamente.",
+        "it": "Impossibile verificare i pacchetti linguistici. Riprova.",
+        "vi": "Không thể kiểm tra gói ngôn ngữ. Hãy thử lại.",
+        "id": "Tidak dapat memeriksa paket bahasa. Coba lagi.",
+        "tr": "Dil paketleri denetlenemedi. Yeniden deneyin.",
+        "pl": "Nie można sprawdzić pakietów językowych. Spróbuj ponownie.",
+        "nl": "Kan taalpakketten niet controleren. Probeer het opnieuw.",
+        "uk": "Не вдалося перевірити мовні пакети. Спробуйте ще раз.",
+        "ar": "تعذّر فحص حزم اللغة. حاول مرة أخرى."
+      }
+    },
+    "speechTinyAsrUnavailable": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_unavailable",
+      "desktopSetting": "tinyAsrUnavailable",
+      "translations": {
+        "en": "TinyAsr is unavailable on this device.",
+        "zh": "此设备上无法使用 TinyAsr。",
+        "zh-TW": "此裝置上無法使用 TinyAsr。",
+        "ja": "このデバイスでは TinyAsr を利用できません。",
+        "de": "TinyAsr ist auf diesem Gerät nicht verfügbar.",
+        "ko": "이 기기에서는 TinyAsr를 사용할 수 없습니다.",
+        "fr": "TinyAsr n’est pas disponible sur cet appareil.",
+        "th": "TinyAsr ไม่พร้อมใช้งานบนอุปกรณ์นี้",
+        "ru": "TinyAsr недоступен на этом устройстве.",
+        "es": "TinyAsr no está disponible en este dispositivo.",
+        "pt-BR": "O TinyAsr não está disponível neste dispositivo.",
+        "it": "TinyAsr non è disponibile su questo dispositivo.",
+        "vi": "TinyAsr không khả dụng trên thiết bị này.",
+        "id": "TinyAsr tidak tersedia di perangkat ini.",
+        "tr": "TinyAsr bu cihazda kullanılamıyor.",
+        "pl": "TinyAsr jest niedostępny na tym urządzeniu.",
+        "nl": "TinyAsr is niet beschikbaar op dit apparaat.",
+        "uk": "TinyAsr недоступний на цьому пристрої.",
+        "ar": "TinyAsr غير متاح على هذا الجهاز."
+      }
+    },
+    "speechTinyAsrAssetsMissing": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_assets_missing",
+      "desktopSetting": "tinyAsrAssetsMissing",
+      "translations": {
+        "en": "This Language Pack is not installed. Open TinyAsr settings to download it.",
+        "zh": "此语言包尚未安装。请打开 TinyAsr 设置进行下载。",
+        "zh-TW": "此語言包尚未安裝。請開啟 TinyAsr 設定進行下載。",
+        "ja": "この言語パックは未インストールです。TinyAsr の設定を開いてダウンロードしてください。",
+        "de": "Dieses Sprachpaket ist nicht installiert. Öffnen Sie die TinyAsr-Einstellungen, um es herunterzuladen.",
+        "ko": "이 언어 팩이 설치되지 않았습니다. TinyAsr 설정을 열어 다운로드하세요.",
+        "fr": "Ce pack linguistique n’est pas installé. Ouvrez les paramètres TinyAsr pour le télécharger.",
+        "th": "ยังไม่ได้ติดตั้งชุดภาษานี้ เปิดการตั้งค่า TinyAsr เพื่อดาวน์โหลด",
+        "ru": "Этот языковой пакет не установлен. Откройте настройки TinyAsr, чтобы загрузить его.",
+        "es": "Este paquete de idioma no está instalado. Abre los ajustes de TinyAsr para descargarlo.",
+        "pt-BR": "Este pacote de idioma não está instalado. Abra as configurações do TinyAsr para baixá-lo.",
+        "it": "Questo pacchetto linguistico non è installato. Apri le impostazioni di TinyAsr per scaricarlo.",
+        "vi": "Gói ngôn ngữ này chưa được cài đặt. Mở cài đặt TinyAsr để tải xuống.",
+        "id": "Paket bahasa ini belum terpasang. Buka pengaturan TinyAsr untuk mengunduhnya.",
+        "tr": "Bu dil paketi yüklü değil. İndirmek için TinyAsr ayarlarını açın.",
+        "pl": "Ten pakiet językowy nie jest zainstalowany. Otwórz ustawienia TinyAsr, aby go pobrać.",
+        "nl": "Dit taalpakket is niet geïnstalleerd. Open de TinyAsr-instellingen om het te downloaden.",
+        "uk": "Цей мовний пакет не встановлено. Відкрийте налаштування TinyAsr, щоб завантажити його.",
+        "ar": "حزمة اللغة هذه غير مثبّتة. افتح إعدادات TinyAsr لتنزيلها."
+      }
+    },
+    "speechTinyAsrLanguageUnsupported": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_language_unsupported",
+      "desktopSetting": "tinyAsrLanguageUnsupported",
+      "translations": {
+        "en": "TinyAsr does not support this Source Language.",
+        "zh": "TinyAsr 不支持此源语言。",
+        "zh-TW": "TinyAsr 不支援此來源語言。",
+        "ja": "TinyAsr はこの入力言語をサポートしていません。",
+        "de": "TinyAsr unterstützt diese Quellsprache nicht.",
+        "ko": "TinyAsr가 이 소스 언어를 지원하지 않습니다.",
+        "fr": "TinyAsr ne prend pas en charge cette langue source.",
+        "th": "TinyAsr ไม่รองรับภาษาต้นทางนี้",
+        "ru": "TinyAsr не поддерживает этот исходный язык.",
+        "es": "TinyAsr no admite este idioma de origen.",
+        "pt-BR": "O TinyAsr não oferece suporte a este idioma de origem.",
+        "it": "TinyAsr non supporta questa lingua sorgente.",
+        "vi": "TinyAsr không hỗ trợ ngôn ngữ nguồn này.",
+        "id": "TinyAsr tidak mendukung bahasa sumber ini.",
+        "tr": "TinyAsr bu kaynak dili desteklemiyor.",
+        "pl": "TinyAsr nie obsługuje tego języka źródłowego.",
+        "nl": "TinyAsr ondersteunt deze brontaal niet.",
+        "uk": "TinyAsr не підтримує цю мову джерела.",
+        "ar": "لا يدعم TinyAsr لغة المصدر هذه."
+      }
+    },
+    "speechTinyAsrTranslationLanguageUnsupported": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_translation_language_unsupported",
+      "desktopSetting": "tinyAsrTranslationLanguageUnsupported",
+      "translations": {
+        "en": "The selected text translator does not support this Source Language.",
+        "zh": "所选文字翻译服务不支持此源语言。",
+        "zh-TW": "所選文字翻譯服務不支援此來源語言。",
+        "ja": "選択したテキスト翻訳サービスはこの入力言語をサポートしていません。",
+        "de": "Der ausgewählte Textübersetzer unterstützt diese Quellsprache nicht.",
+        "ko": "선택한 텍스트 번역 서비스가 이 소스 언어를 지원하지 않습니다.",
+        "fr": "Le service de traduction textuelle sélectionné ne prend pas en charge cette langue source.",
+        "th": "บริการแปลข้อความที่เลือกไม่รองรับภาษาต้นทางนี้",
+        "ru": "Выбранный сервис перевода текста не поддерживает этот исходный язык.",
+        "es": "El servicio de traducción de texto seleccionado no admite este idioma de origen.",
+        "pt-BR": "O serviço de tradução de texto selecionado não oferece suporte a este idioma de origem.",
+        "it": "Il servizio di traduzione testuale selezionato non supporta questa lingua sorgente.",
+        "vi": "Dịch vụ dịch văn bản đã chọn không hỗ trợ ngôn ngữ nguồn này.",
+        "id": "Layanan terjemahan teks yang dipilih tidak mendukung bahasa sumber ini.",
+        "tr": "Seçili metin çeviri hizmeti bu kaynak dili desteklemiyor.",
+        "pl": "Wybrany serwis tłumaczenia tekstu nie obsługuje tego języka źródłowego.",
+        "nl": "De geselecteerde tekstdienst ondersteunt deze brontaal niet.",
+        "uk": "Вибраний сервіс перекладу тексту не підтримує цю мову джерела.",
+        "ar": "خدمة ترجمة النص المحددة لا تدعم لغة المصدر هذه."
+      }
+    },
+    "speechTinyAsrOpenResources": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_open_resources",
+      "desktopSetting": "tinyAsrOpenResources",
+      "translations": {
+        "en": "Open TinyAsr settings",
+        "zh": "打开 TinyAsr 设置",
+        "zh-TW": "開啟 TinyAsr 設定",
+        "ja": "TinyAsr 設定を開く",
+        "de": "TinyAsr-Einstellungen öffnen",
+        "ko": "TinyAsr 설정 열기",
+        "fr": "Ouvrir les paramètres TinyAsr",
+        "th": "เปิดการตั้งค่า TinyAsr",
+        "ru": "Открыть настройки TinyAsr",
+        "es": "Abrir ajustes de TinyAsr",
+        "pt-BR": "Abrir configurações do TinyAsr",
+        "it": "Apri impostazioni TinyAsr",
+        "vi": "Mở cài đặt TinyAsr",
+        "id": "Buka pengaturan TinyAsr",
+        "tr": "TinyAsr ayarlarını aç",
+        "pl": "Otwórz ustawienia TinyAsr",
+        "nl": "TinyAsr-instellingen openen",
+        "uk": "Відкрити налаштування TinyAsr",
+        "ar": "افتح إعدادات TinyAsr"
+      }
+    },
+    "speechTinyAsrLanguageSelected": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_language_selected",
+      "desktopSetting": "tinyAsrLanguageSelected",
+      "translations": {
+        "en": "Source language set.",
+        "zh": "已设置源语言。",
+        "zh-TW": "已設定來源語言。",
+        "ja": "入力言語を設定しました。",
+        "de": "Quellsprache festgelegt.",
+        "ko": "소스 언어가 설정되었습니다.",
+        "fr": "Langue source définie.",
+        "th": "ตั้งค่าภาษาต้นทางแล้ว",
+        "ru": "Исходный язык задан.",
+        "es": "Idioma de origen establecido.",
+        "pt-BR": "Idioma de origem definido.",
+        "it": "Lingua sorgente impostata.",
+        "vi": "Đã đặt ngôn ngữ nguồn.",
+        "id": "Bahasa sumber ditetapkan.",
+        "tr": "Kaynak dil ayarlandı.",
+        "pl": "Ustawiono język źródłowy.",
+        "nl": "Brontaal ingesteld.",
+        "uk": "Мову джерела задано.",
+        "ar": "تم تعيين لغة المصدر."
+      }
+    },
+    "speechTinyAsrRecognitionFailed": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_recognition_failed",
+      "desktopSetting": "tinyAsrRecognitionFailed",
+      "translations": {
+        "en": "TinyAsr recognition failed. Restart subtitles and try again.",
+        "zh": "TinyAsr 识别失败。请重新开始字幕后重试。",
+        "zh-TW": "TinyAsr 辨識失敗。請重新開始字幕後重試。",
+        "ja": "TinyAsr の認識に失敗しました。字幕を再開始してもう一度お試しください。",
+        "de": "TinyAsr-Erkennung fehlgeschlagen. Untertitel neu starten und erneut versuchen.",
+        "ko": "TinyAsr 인식에 실패했습니다. 자막을 다시 시작하고 재시도하세요.",
+        "fr": "Échec de la reconnaissance TinyAsr. Redémarrez les sous-titres et réessayez.",
+        "th": "การรู้จำ TinyAsr ล้มเหลว เริ่มคำบรรยายใหม่แล้วลองอีกครั้ง",
+        "ru": "Ошибка распознавания TinyAsr. Перезапустите субтитры и повторите попытку.",
+        "es": "Falló el reconocimiento de TinyAsr. Reinicia los subtítulos e inténtalo de nuevo.",
+        "pt-BR": "Falha no reconhecimento do TinyAsr. Reinicie as legendas e tente novamente.",
+        "it": "Riconoscimento TinyAsr non riuscito. Riavvia i sottotitoli e riprova.",
+        "vi": "Nhận dạng TinyAsr thất bại. Khởi động lại phụ đề và thử lại.",
+        "id": "Pengenalan TinyAsr gagal. Mulai ulang takarir dan coba lagi.",
+        "tr": "TinyAsr tanıma başarısız. Altyazıları yeniden başlatıp tekrar deneyin.",
+        "pl": "Rozpoznawanie TinyAsr nie powiodło się. Uruchom ponownie napisy i spróbuj ponownie.",
+        "nl": "TinyAsr-herkenning mislukt. Start ondertitels opnieuw en probeer het nog eens.",
+        "uk": "Помилка розпізнавання TinyAsr. Перезапустіть субтитри та спробуйте ще раз.",
+        "ar": "فشل التعرّف باستخدام TinyAsr. أعد تشغيل الترجمة النصية وحاول مرة أخرى."
+      }
+    },
+    "speechTinyAsrResourcesHelp": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_resources_help",
+      "desktopSetting": "tinyAsrResourcesHelp",
+      "translations": {
+        "en": "Choose a Source Language covered by a TinyAsr Language Pack.",
+        "zh": "选择由 TinyAsr 语言包覆盖的源语言。",
+        "zh-TW": "選擇由 TinyAsr 語言包涵蓋的來源語言。",
+        "ja": "TinyAsr 言語パックが対応する入力言語を選択してください。",
+        "de": "Wählen Sie eine Quellsprache, die von einem TinyAsr-Sprachpaket abgedeckt ist.",
+        "ko": "TinyAsr 언어 팩이 지원하는 소스 언어를 선택하세요.",
+        "fr": "Choisissez une langue source couverte par un pack linguistique TinyAsr.",
+        "th": "เลือกภาษาต้นทางที่ชุดภาษา TinyAsr รองรับ",
+        "ru": "Выберите исходный язык, покрываемый языковым пакетом TinyAsr.",
+        "es": "Elige un idioma de origen incluido en un paquete de idioma de TinyAsr.",
+        "pt-BR": "Escolha um idioma de origem coberto por um pacote de idioma do TinyAsr.",
+        "it": "Scegli una lingua sorgente coperta da un pacchetto linguistico TinyAsr.",
+        "vi": "Chọn ngôn ngữ nguồn được gói ngôn ngữ TinyAsr hỗ trợ.",
+        "id": "Pilih bahasa sumber yang dicakup paket bahasa TinyAsr.",
+        "tr": "TinyAsr dil paketi tarafından kapsanan bir kaynak dil seçin.",
+        "pl": "Wybierz język źródłowy obsługiwany przez pakiet językowy TinyAsr.",
+        "nl": "Kies een brontaal die door een TinyAsr-taalpakket wordt ondersteund.",
+        "uk": "Виберіть мову джерела, яку покриває мовний пакет TinyAsr.",
+        "ar": "اختر لغة مصدر تغطيها حزمة لغة TinyAsr."
       }
     }
   },

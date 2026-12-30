@@ -262,6 +262,7 @@ impl LiveTranslationConfiguration {
                     ProviderKind::AlibabaCloud
                         | ProviderKind::DeepLX
                         | ProviderKind::AppleSpeech
+                        | ProviderKind::TinyAsr
                         | ProviderKind::CustomDashScopeASR
                         | ProviderKind::CustomOpenAIASR
                         | ProviderKind::CustomOpenAIHttpASR
@@ -598,7 +599,10 @@ impl LiveTranslationConfiguration {
                 return Err(LiveTranslationConfigurationError::InvalidAlibabaWorkspaceId);
             }
         }
-        let network_proxy = if self.provider == ProviderKind::AppleSpeech {
+        let network_proxy = if matches!(
+            self.provider,
+            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+        ) {
             ProxyConfig {
                 mode: crate::core::services::network_proxy::ProxyMode::Direct,
                 url: None,
@@ -609,8 +613,10 @@ impl LiveTranslationConfiguration {
         let text_network_proxy = if matches!(
             self.text_credentials,
             Some(TextTranslationCredentials::Apple)
-        ) || (self.provider == ProviderKind::AppleSpeech
-            && !self.target_language.translates_audio())
+        ) || (matches!(
+            self.provider,
+            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+        ) && !self.target_language.translates_audio())
         {
             ProxyConfig {
                 mode: crate::core::services::network_proxy::ProxyMode::Direct,

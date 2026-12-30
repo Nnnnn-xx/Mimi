@@ -348,7 +348,10 @@ impl SessionManager {
                 // Apple setup refreshes the resource cache before starting.
                 // Publish even rejected or superseded starts so every picker
                 // drops resources that disappeared since its last snapshot.
-                if configuration.provider == ProviderKind::AppleSpeech {
+                if matches!(
+                    configuration.provider,
+                    ProviderKind::AppleSpeech | ProviderKind::TinyAsr
+                ) {
                     self.publish_settings();
                 }
                 pipeline_log!("session establish failed label=provider_or_capture_setup");

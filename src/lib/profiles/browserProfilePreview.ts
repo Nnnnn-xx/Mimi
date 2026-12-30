@@ -42,7 +42,8 @@ export function createPreviewProfile(
         id,
         name,
         provider,
-        credentialState: "missing",
+        credentialState: provider === "tinyAsr" ? "present" : "missing",
+        ...(provider === "tinyAsr" ? { speechCredentialState: "present" as const } : {}),
         ...(supportsSpeechTranslationMode(provider)
           ? { speechTranslationMode: "simultaneous" as const }
           : {}),
@@ -474,9 +475,9 @@ export function deletePreviewCredentials(current: SettingsSnapshot, profileId: s
             credentialState: "missing",
             ...(isCustomSpeechProvider(profile.provider)
               || supportsSpeechTranslationMode(profile.provider)
-              || isIndependentAsrProfile(profile) && profile.provider !== "appleSpeech"
+              || isIndependentAsrProfile(profile) && profile.provider !== "appleSpeech" && profile.provider !== "tinyAsr"
               ? { speechCredentialState: "missing" as const, textCredentialState: "missing" as const }
-              : profile.provider === "appleSpeech" ? { textCredentialState: "missing" as const } : {})
+              : profile.provider === "appleSpeech" || profile.provider === "tinyAsr" ? { textCredentialState: "missing" as const } : {})
           }
           : profile,
     ),

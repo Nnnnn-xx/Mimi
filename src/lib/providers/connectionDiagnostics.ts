@@ -361,6 +361,12 @@ export function credentialErrorMessage(error: unknown, platform?: DiagnosticPlat
   if (error === "apple_translation_cancelled") return I18N.settings.appleTranslationCancelled;
   if (error === "apple_translation_busy") return I18N.settings.appleTranslationBusy;
   if (["apple_translation_timeout", "apple_translation_failed", "apple_translation_invalid_input", "apple_translation_invalid_result"].includes(error)) return I18N.settings.appleTranslationFailed;
+  if (error === "tinyasr_pack_not_installed") return I18N.settings.tinyAsrAssetsMissing;
+  if (error === "tinyasr_pack_downloading") return I18N.settings.tinyAsrPackDownloading;
+  if (error === "tinyasr_language_unsupported") return I18N.settings.tinyAsrLanguageUnsupported;
+  if (error === "tinyasr_translation_language_unsupported") return I18N.settings.tinyAsrTranslationLanguageUnsupported;
+  if (error === "tinyasr_unavailable") return I18N.settings.tinyAsrUnavailable;
+  if (error === "tinyasr_recognition_unavailable" || error === "tinyasr_recognition_failed") return I18N.settings.tinyAsrRecognitionFailed;
   if (error === "apple_speech_assets_missing") return I18N.settings.appleSpeechAssetsMissing;
   if (error === "apple_speech_language_unsupported") return I18N.settings.appleSpeechLanguageUnsupported;
   if (error === "apple_speech_translation_language_unsupported") return I18N.settings.appleSpeechTranslationLanguageUnsupported;
@@ -470,6 +476,9 @@ export function isSessionQuotaError(label: string): boolean {
 /** Exact safe labels only: navigation never starts capture or downloads resources. */
 export function sessionErrorSettingsTarget(error: unknown): SettingsNavigationTarget | null {
   const label = error instanceof Error ? error.message : error;
+  if (label === "tinyasr_pack_not_installed" || label === "tinyasr_pack_downloading") {
+    return "activeProfile";
+  }
   if (typeof label === "string" && [
     "apple_speech_assets_missing", "apple_speech_preparing", "apple_speech_prepare_failed",
     "apple_speech_service_unavailable", "apple_speech_reservation_limit", "apple_speech_download_cancelled",
@@ -480,6 +489,7 @@ export function sessionErrorSettingsTarget(error: unknown): SettingsNavigationTa
   }
   if (typeof label !== "string") return null;
   if (["apple_speech_language_unsupported", "apple_speech_translation_language_unsupported",
+    "tinyasr_language_unsupported", "tinyasr_translation_language_unsupported",
     "apple_translation_source_required", "apple_translation_language_unsupported",
     "source_switch_unsupported", "target_switch_unsupported", "translation_source_unsupported",
     "gemini_transcribe_language_unsupported",
