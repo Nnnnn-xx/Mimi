@@ -17,6 +17,239 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::Duration;
 use tinyasr::{Event, Models, Options, Session, Word};
 
+const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const NOT_CONNECTED: &str = "tinyasr_not_connected";
+const RECOGNITION_UNAVAILABLE: &str = "tinyasr_recognition_unavailable";
+
+/// One live streaming recognizer. Created and used only on its worker thread.
+trait ScribeSession {
+    fn push(&mut self, samples: &[f32]) -> Vec<Event>;
+    fn finish(&mut self) -> Vec<Event>;
+}
+
+/// Read-only loaded models that can open several independent sessions.
+trait ScribeModels: Send + Sync {
+    fn langs(&self) -> Vec<String>;
+    fn open_session(&self, lang: &str) -> Result<Box<dyn ScribeSession + '_>, String>;
+}
+
+/// Host seam: resolves the installed pack and loads its model files.
+trait ScribeBackend: Send + Sync {
+    fn resolve_pack(&self, source: SourceLanguage) -> Result<InstalledPack, String>;
+    fn load_models(&self, pack: &InstalledPack) -> Result<Arc<dyn ScribeModels>, String>;
+}
+
+impl ScribeSession for Session<'_> {
+    fn push(&mut self, samples: &[f32]) -> Vec<Event> {
+        Session::push(self, samples)
+    }
+
+    fn finish(&mut self) -> Vec<Event> {
+        Session::finish(self)
+    }
+}
+
+impl ScribeModels for Models {
+    fn langs(&self) -> Vec<String> {
+        Models::langs(self).into_iter().map(str::to_owned).collect()
+    }
+
+    fn open_session(&self, lang: &str) -> Result<Box<dyn ScribeSession + '_>, String> {
+        let session = Session::new(self, lang, Options::default())
+            .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        Ok(Box::new(session))
+    }
+}
+
+struct SystemBackend {
+    manager: Option<Arc<tinyasr_catalog::PackManager>>,
+}
+
+impl SystemBackend {
+    fn global() -> Self {
+        Self { manager: None }
+    }
+
+    #[cfg(test)]
+    fn with_manager(manager: Arc<tinyasr_catalog::PackManager>) -> Self {
+        Self {
+            manager: Some(manager),
+        }
+    }
+
+    fn manager(&self) -> Option<Arc<tinyasr_catalog::PackManager>> {
+        match &self.manager {
+            Some(manager) => Some(Arc::clone(manager)),
+            None => tinyasr_catalog::packs_manager().cloned(),
+        }
+    }
+}
+
+impl ScribeBackend for SystemBackend {
+    fn resolve_pack(&self, source: SourceLanguage) -> Result<InstalledPack, String> {
+        let mapping = tinyasr_catalog::mapping(source)
+            .ok_or_else(|| "tinyasr_language_unsupported".to_string())?;
+        // Starting never downloads a pack and never substitutes another provider.
+        let manager = self
+            .manager()
+            .ok_or_else(|| "tinyasr_pack_not_installed".to_string())?;
+        let support = manager.snapshot();
+        let language = support
+            .languages
+            .into_iter()
+            .find(|language| language.source_language == source)
+            .ok_or_else(|| "tinyasr_language_unsupported".to_string())?;
+        match language.status {
+            tinyasr_catalog::TinyAsrPackStatus::Installed => {}
+            tinyasr_catalog::TinyAsrPackStatus::Downloading => {
+                return Err("tinyasr_pack_downloading".to_string());
+            }
+            tinyasr_catalog::TinyAsrPackStatus::NotInstalled => {
+                return Err("tinyasr_pack_not_installed".to_string());
+            }
+        }
+        manager
+            .installed_pack(mapping.pack_id)
+            .ok_or_else(|| "tinyasr_pack_not_installed".to_string())
+    }
+
+    fn load_models(&self, pack: &InstalledPack) -> Result<Arc<dyn ScribeModels>, String> {
+        let models = Models::load_file(&pack.recognizer, &pack.vad)
+            .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        Ok(Arc::new(models))
+    }
+}
+
+/// Loaded models keyed by pack id and held only weakly, so the pack unloads
+/// as soon as no session uses it.
+struct ScribeRuntime {
+    backend: Arc<dyn ScribeBackend>,
+    models: tokio::sync::Mutex<HashMap<&'static str, Weak<dyn ScribeModels>>>,
+}
+
+impl ScribeRuntime {
+    fn new(backend: Arc<dyn ScribeBackend>) -> Self {
+        Self {
+            backend,
+            models: tokio::sync::Mutex::new(HashMap::new()),
+        }
+    }
+
+    async fn shared_models(
+        &self,
+        pack_id: &'static str,
+        pack: &InstalledPack,
+    ) -> Result<Arc<dyn ScribeModels>, String> {
+        let mut cache = self.models.lock().await;
+        if let Some(weak) = cache.get(pack_id) {
+            if let Some(models) = weak.upgrade() {
+                return Ok(models);
+            }
+        }
+        let backend = Arc::clone(&self.backend);
+        let pack = pack.clone();
+        let models = tokio::task::spawn_blocking(move || backend.load_models(&pack))
+            .await
+            .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())??;
+        cache.insert(pack_id, Arc::downgrade(&models));
+        Ok(models)
+    }
+}
+
+fn system_runtime() -> Arc<ScribeRuntime> {
+    static RUNTIME: LazyLock<Arc<ScribeRuntime>> =
+        LazyLock::new(|| Arc::new(ScribeRuntime::new(Arc::new(SystemBackend::global()))));
+    RUNTIME.clone()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MappedEvent {
+    Draft(String),
+    Final(String),
+}
+
+/// Pure mapping from a tinyasr event to a source draft or final text.
+fn map_event(event: &Event) -> Option<MappedEvent> {
+    match event {
+        Event::Commit(words) => Some(MappedEvent::Final(join_words(words.iter()))),
+        Event::Partial { open, tail } => Some(MappedEvent::Draft(join_words(
+            open.iter().chain(tail.iter()),
+        ))),
+        // `Replace` only carries tinypar reformatting, which is not loaded.
+        Event::Replace(_) | Event::Eou { .. } => None,
+    }
+}
+
+fn join_words<'a>(words: impl IntoIterator<Item = &'a Word>) -> String {
+    let mut text = String::new();
+    for word in words {
+        if word.text.is_empty() {
+            continue;
+        }
+        if !text.is_empty() && !word.join {
+            text.push(' ');
+        }
+        text.push_str(&word.text);
+    }
+    text
+}
+
+/// TinyAsr model language codes match case-insensitively with `-`/`_`
+/// interchangeable, mirroring the library's own language lookup.
+fn model_has_language(langs: &[String], code: &str) -> bool {
+    langs
+        .iter()
+        .any(|candidate| language_code_matches(candidate, code))
+}
+
+fn language_code_matches(left: &str, right: &str) -> bool {
+    let (left, right) = (left.trim(), right.trim());
+    left.len() == right.len()
+        && left.bytes().zip(right.bytes()).all(|(left, right)| {
+            left.eq_ignore_ascii_case(&right)
+                || (matches!(left, b'-' | b'_') && matches!(right, b'-' | b'_'))
+        })
+}
+
+fn pcm16le_to_f32(pcm: &[u8]) -> Vec<f32> {
+    pcm.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|chunk| i16::from_le_bytes(*chunk) as f32 / 32768.0)
+        .collect()
+}
+
+fn label_from_str(label: &str) -> &'static str {
+    match label {
+        "tinyasr_pack_not_installed" => "tinyasr_pack_not_installed",
+        "tinyasr_pack_downloading" => "tinyasr_pack_downloading",
+        "tinyasr_language_unsupported" => "tinyasr_language_unsupported",
+        _ => RECOGNITION_UNAVAILABLE,
+    }
+}
+
+enum Command {
+    Audio {
+        samples: Vec<f32>,
+        content_generation: u64,
+    },
+    Finish {
+        content_generation: u64,
+    },
+    Stop,
+}
+
+struct Worker {
+    commands: std::sync::mpsc::Sender<Command>,
+    done: tokio::sync::oneshot::Receiver<()>,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+
+#[derive(Default)]
+struct Lifecycle {
+    worker: Option<Worker>,
+}
+
 struct Inner {
     source: SourceLanguage,
     sender: Mutex<Option<ProviderEventSender>>,
@@ -172,12 +405,7 @@ impl TinyAsrClient {
     }
 
     fn failure_error(&self) -> RecognitionClientError {
-        let label = self
-            .inner
-            .failure
-            .lock()
-            .unwrap()
-            .unwrap_or("tinyasr_not_connected");
+        let label = self.inner.failure.lock().unwrap().unwrap_or(NOT_CONNECTED);
         RecognitionClientError::TinyAsr(label.to_owned())
     }
 
@@ -224,7 +452,32 @@ impl TinyAsrClient {
         }
     }
 
-    pub async fn finish(&self, _timeout: Duration) {}
+    pub async fn finish(&self, timeout: Duration) {
+        self.inner.finishing.store(true, Ordering::SeqCst);
+        let content_generation = self.inner.content_generation.load(Ordering::SeqCst);
+        let worker = self.inner.lifecycle.lock().await.worker.take();
+        let Some(mut worker) = worker else {
+            self.inner.connected.store(false, Ordering::SeqCst);
+            return;
+        };
+        let _ = worker.commands.send(Command::Finish { content_generation });
+        let completed = matches!(
+            tokio::time::timeout(timeout, &mut worker.done).await,
+            Ok(Ok(()))
+        );
+        self.inner.connected.store(false, Ordering::SeqCst);
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
+        if completed {
+            if let Some(join) = worker.join.take() {
+                let _ = tokio::task::spawn_blocking(move || {
+                    let _ = join.join();
+                })
+                .await;
+            }
+        } else if let Some(sender) = self.inner.sender.lock().unwrap().clone() {
+            let _ = sender.send(error_event(RECOGNITION_UNAVAILABLE));
+        }
+    }
 
     pub async fn disconnect(&self) {
         self.inner.generation.fetch_add(1, Ordering::SeqCst);
@@ -505,6 +758,290 @@ fn error_event(label: &str) -> LiveTranslateServerEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clients::transport::provider_events::{
+        provider_event_channel, ProviderEventReceiver,
+    };
+    use crate::tinyasr::{CatalogFile, CatalogPack, PackFileMetadata, PackManager, PackMetadata};
+    use sha2::{Digest, Sha256};
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::AtomicUsize;
+    use tinyasr::Event;
+
+    fn word(text: &str, join: bool) -> Word {
+        Word {
+            text: text.to_string(),
+            start: 0.0,
+            end: 0.0,
+            join,
+        }
+    }
+
+    #[test]
+    fn commit_maps_to_final_text_respecting_word_join() {
+        let event = Event::Commit(vec![
+            word("hello", false),
+            word("world", false),
+            word("again", false),
+        ]);
+        assert_eq!(
+            map_event(&event),
+            Some(MappedEvent::Final("hello world again".into()))
+        );
+
+        let joined = Event::Commit(vec![word("你好", true), word("世界", true)]);
+        assert_eq!(
+            map_event(&joined),
+            Some(MappedEvent::Final("你好世界".into()))
+        );
+
+        let mixed = Event::Commit(vec![word("hello", false), word("世界", true)]);
+        assert_eq!(
+            map_event(&mixed),
+            Some(MappedEvent::Final("hello世界".into()))
+        );
+    }
+
+    #[test]
+    fn partial_maps_to_draft_text_from_open_then_tail() {
+        let event = Event::Partial {
+            open: vec![word("hello", false), word("big", false)],
+            tail: vec![word("world", false)],
+        };
+        assert_eq!(
+            map_event(&event),
+            Some(MappedEvent::Draft("hello big world".into()))
+        );
+
+        let joined = Event::Partial {
+            open: vec![word("你", true)],
+            tail: vec![word("好", true)],
+        };
+        assert_eq!(map_event(&joined), Some(MappedEvent::Draft("你好".into())));
+    }
+
+    #[test]
+    fn eou_and_replace_are_ignored() {
+        assert_eq!(map_event(&Event::Eou { at: 1.0, p: 0.9 }), None);
+        assert_eq!(
+            map_event(&Event::Replace(vec![word("replaced", false)])),
+            None
+        );
+    }
+
+    #[test]
+    fn pcm16le_converts_to_normalized_f32() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&0i16.to_le_bytes());
+        bytes.extend_from_slice(&16384i16.to_le_bytes());
+        bytes.extend_from_slice(&(-16384i16).to_le_bytes());
+        bytes.extend_from_slice(&i16::MIN.to_le_bytes());
+        bytes.extend_from_slice(&i16::MAX.to_le_bytes());
+        bytes.push(0x7f); // trailing odd byte ignored
+        assert_eq!(
+            pcm16le_to_f32(&bytes),
+            vec![0.0, 0.5, -0.5, -1.0, 32767.0 / 32768.0]
+        );
+    }
+
+    #[test]
+    fn model_language_matching_mirrors_tinyasr_code_rules() {
+        let langs = vec!["en".to_string(), "zh-Hans".to_string(), "fr-CA".to_string()];
+        assert!(model_has_language(&langs, "en"));
+        assert!(model_has_language(&langs, "EN"));
+        assert!(model_has_language(&langs, "zh_Hans"));
+        assert!(model_has_language(&langs, "FR_ca"));
+        assert!(!model_has_language(&langs, "zh-Hant"));
+        assert!(!model_has_language(&langs, "fr"));
+    }
+
+    struct FakeStats {
+        load_count: AtomicUsize,
+        opened_count: AtomicUsize,
+    }
+
+    impl Default for FakeStats {
+        fn default() -> Self {
+            Self {
+                load_count: AtomicUsize::new(0),
+                opened_count: AtomicUsize::new(0),
+            }
+        }
+    }
+
+    struct FakeBackend {
+        langs: Vec<String>,
+        resolve_error: Option<&'static str>,
+        load_error: Option<&'static str>,
+        finish_commits: bool,
+        stats: Arc<FakeStats>,
+        loaded: Mutex<Vec<Weak<FakeModels>>>,
+    }
+
+    impl FakeBackend {
+        fn new(langs: &[&str]) -> Arc<Self> {
+            Arc::new(Self {
+                langs: langs.iter().map(|lang| (*lang).to_string()).collect(),
+                resolve_error: None,
+                load_error: None,
+                finish_commits: false,
+                stats: Arc::new(FakeStats::default()),
+                loaded: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn with_finish_commits(langs: &[&str]) -> Arc<Self> {
+            Arc::new(Self {
+                langs: langs.iter().map(|lang| (*lang).to_string()).collect(),
+                resolve_error: None,
+                load_error: None,
+                finish_commits: true,
+                stats: Arc::new(FakeStats::default()),
+                loaded: Mutex::new(Vec::new()),
+            })
+        }
+    }
+
+    fn dummy_pack() -> InstalledPack {
+        InstalledPack {
+            directory: PathBuf::from("test-pack"),
+            recognizer: PathBuf::from("test-pack/en-es-it-pt.tzf"),
+            vad: PathBuf::from("test-pack/silero_vad.onnx"),
+            metadata: PackMetadata {
+                pack_id: "en-es-it-pt".into(),
+                revision: tinyasr_catalog::PINNED_REVISION.into(),
+                sha256: "catalog-recognizer".into(),
+                vad_sha256: "catalog-vad".into(),
+                host: "test".into(),
+                recognizer: PackFileMetadata {
+                    name: "en-es-it-pt.tzf".into(),
+                    size: 0,
+                    sha256: String::new(),
+                    modified_nanos: 0,
+                },
+                vad: PackFileMetadata {
+                    name: "silero_vad.onnx".into(),
+                    size: 0,
+                    sha256: String::new(),
+                    modified_nanos: 0,
+                },
+            },
+        }
+    }
+
+    struct FakeModels {
+        langs: Vec<String>,
+        finish_commits: bool,
+        stats: Arc<FakeStats>,
+    }
+
+    impl ScribeModels for FakeModels {
+        fn langs(&self) -> Vec<String> {
+            self.langs.clone()
+        }
+
+        fn open_session(&self, lang: &str) -> Result<Box<dyn ScribeSession + '_>, String> {
+            self.stats.opened_count.fetch_add(1, Ordering::SeqCst);
+            Ok(Box::new(FakeSession {
+                lang: lang.to_string(),
+                finish_commits: self.finish_commits,
+            }))
+        }
+    }
+
+    struct FakeSession {
+        lang: String,
+        finish_commits: bool,
+    }
+
+    impl ScribeSession for FakeSession {
+        fn push(&mut self, samples: &[f32]) -> Vec<Event> {
+            let tag = samples.first().copied().unwrap_or(0.0);
+            if tag < 0.15 {
+                vec![Event::Partial {
+                    open: vec![word("hello", false)],
+                    tail: vec![word("world", false)],
+                }]
+            } else if tag < 0.25 {
+                vec![Event::Partial {
+                    open: vec![word("bonjour", false)],
+                    tail: Vec::new(),
+                }]
+            } else if tag < 0.35 {
+                vec![Event::Commit(vec![
+                    word("hello", false),
+                    word("world", false),
+                ])]
+            } else if tag < 0.45 {
+                vec![Event::Commit(vec![word("done", false)])]
+            } else {
+                Vec::new()
+            }
+        }
+
+        fn finish(&mut self) -> Vec<Event> {
+            if self.finish_commits {
+                vec![Event::Commit(vec![word(
+                    &format!("final-{}", self.lang),
+                    false,
+                )])]
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    impl ScribeBackend for FakeBackend {
+        fn resolve_pack(&self, _source: SourceLanguage) -> Result<InstalledPack, String> {
+            if let Some(label) = self.resolve_error {
+                return Err(label.to_string());
+            }
+            Ok(dummy_pack())
+        }
+
+        fn load_models(&self, _pack: &InstalledPack) -> Result<Arc<dyn ScribeModels>, String> {
+            if let Some(label) = self.load_error {
+                return Err(label.to_string());
+            }
+            self.stats.load_count.fetch_add(1, Ordering::SeqCst);
+            let models = Arc::new(FakeModels {
+                langs: self.langs.clone(),
+                finish_commits: self.finish_commits,
+                stats: Arc::clone(&self.stats),
+            });
+            self.loaded.lock().unwrap().push(Arc::downgrade(&models));
+            Ok(models)
+        }
+    }
+
+    fn fake_runtime(backend: &Arc<FakeBackend>) -> Arc<ScribeRuntime> {
+        Arc::new(ScribeRuntime::new(backend.clone()))
+    }
+
+    fn pcm(sample: f32) -> Vec<u8> {
+        ((sample * 32768.0) as i16).to_le_bytes().to_vec()
+    }
+
+    async fn next_event(receiver: &mut ProviderEventReceiver) -> LiveTranslateServerEvent {
+        tokio::time::timeout(Duration::from_secs(2), receiver.recv())
+            .await
+            .expect("timed out waiting for provider event")
+            .expect("provider event channel closed")
+    }
+
+    fn connect_with_events(
+        client: &TinyAsrClient,
+    ) -> (
+        ProviderEventReceiver,
+        tokio::task::JoinHandle<Result<(), RecognitionClientError>>,
+    ) {
+        let (sender, receiver) = provider_event_channel();
+        client.set_event_sender(sender);
+        let client = client.clone();
+        (
+            receiver,
+            tokio::spawn(async move { client.connect().await }),
+        )
+    }
 
     #[tokio::test]
     async fn missing_pack_is_refused_without_download_or_fallback() {
@@ -567,6 +1104,324 @@ mod tests {
             event,
             LiveTranslateServerEvent::Error { code, message }
                 if code == "tinyasr_pack_not_installed" && message == "tinyasr_pack_not_installed"
+        ));
+    }
+
+    #[tokio::test]
+    async fn unsupported_model_language_fails_at_session_start() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::French, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        let result = task.await.unwrap();
+        assert!(matches!(
+            result,
+            Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_language_unsupported"
+        ));
+        assert_eq!(backend.stats.opened_count.load(Ordering::SeqCst), 0);
+        assert!(matches!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::Error { code, message }
+                if code == "tinyasr_language_unsupported" && message == "tinyasr_language_unsupported"
+        ));
+    }
+
+    #[tokio::test]
+    async fn streaming_maps_partials_to_drafts_and_commits_to_finals() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let language = Some(SourceLanguage::English.raw_value().to_owned());
+
+        client.send_audio(&pcm(0.1)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: language.clone(),
+            }
+        );
+        client.send_audio(&pcm(0.3)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: language.clone(),
+            }
+        );
+        client.send_audio(&pcm(0.2)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft {
+                utterance_id: 2,
+                text: "bonjour".into(),
+                language,
+            }
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn shared_models_serve_independent_lanes_and_unload_when_unused() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let system = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime.clone());
+        let microphone = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+
+        let (mut system_events, system_connect) = connect_with_events(&system);
+        system_connect.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut system_events).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let (mut mic_events, mic_connect) = connect_with_events(&microphone);
+        mic_connect.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut mic_events).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        assert_eq!(backend.stats.load_count.load(Ordering::SeqCst), 1);
+        assert_eq!(backend.stats.opened_count.load(Ordering::SeqCst), 2);
+
+        system.send_audio(&pcm(0.1)).await.unwrap();
+        assert!(matches!(
+            next_event(&mut system_events).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft { text, .. } if text == "hello world"
+        ));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), mic_events.recv())
+                .await
+                .is_err()
+        );
+
+        microphone.send_audio(&pcm(0.2)).await.unwrap();
+        assert!(matches!(
+            next_event(&mut mic_events).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft { text, .. } if text == "bonjour"
+        ));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), system_events.recv())
+                .await
+                .is_err()
+        );
+
+        system.disconnect().await;
+        microphone.disconnect().await;
+        {
+            let loaded = backend.loaded.lock().unwrap();
+            assert_eq!(loaded.len(), 1);
+            assert!(
+                loaded[0].upgrade().is_none(),
+                "models must unload when unused"
+            );
+        }
+
+        let reconnected =
+            TinyAsrClient::with_runtime_for_test(SourceLanguage::English, fake_runtime(&backend));
+        let (mut events, task) = connect_with_events(&reconnected);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut events).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        assert_eq!(backend.stats.load_count.load(Ordering::SeqCst), 2);
+        reconnected.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn finish_flushes_remaining_draft_as_final_then_ends_session() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let language = Some(SourceLanguage::English.raw_value().to_owned());
+
+        client.send_audio(&pcm(0.1)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: language.clone(),
+            }
+        );
+        client.finish(Duration::from_secs(2)).await;
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language,
+            }
+        );
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionFinished
+        );
+        assert!(client.ping(Duration::from_millis(10)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn finish_maps_session_commit_to_final_without_duplicate() {
+        let backend = FakeBackend::with_finish_commits(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+
+        client.send_audio(&pcm(0.1)).await.unwrap();
+        assert!(matches!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft {
+                utterance_id: 1,
+                ..
+            }
+        ));
+        client.finish(Duration::from_secs(2)).await;
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "final-en".into(),
+                language: Some(SourceLanguage::English.raw_value().to_owned()),
+            }
+        );
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionFinished
+        );
+    }
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    fn test_catalog() -> Vec<CatalogPack> {
+        vec![CatalogPack {
+            id: "en-es-it-pt".into(),
+            languages: vec!["en".into()],
+            recognizer: CatalogFile {
+                name: "en-es-it-pt.tzf.gz".into(),
+                size: 1,
+                sha256: "catalog-recognizer".into(),
+            },
+            vad: CatalogFile {
+                name: "silero_vad.onnx.gz".into(),
+                size: 1,
+                sha256: "catalog-vad".into(),
+            },
+        }]
+    }
+
+    fn write_pack(root: &Path, recognizer: &[u8], vad: &[u8]) -> Arc<PackManager> {
+        let directory = root.join("en-es-it-pt");
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("en-es-it-pt.tzf"), recognizer).unwrap();
+        std::fs::write(directory.join("silero_vad.onnx"), vad).unwrap();
+        let metadata = PackMetadata {
+            pack_id: "en-es-it-pt".into(),
+            revision: tinyasr_catalog::PINNED_REVISION.into(),
+            sha256: "catalog-recognizer".into(),
+            vad_sha256: "catalog-vad".into(),
+            host: "test".into(),
+            recognizer: PackFileMetadata {
+                name: "en-es-it-pt.tzf".into(),
+                size: recognizer.len() as u64,
+                sha256: sha256_hex(recognizer),
+                modified_nanos: 0,
+            },
+            vad: PackFileMetadata {
+                name: "silero_vad.onnx".into(),
+                size: vad.len() as u64,
+                sha256: sha256_hex(vad),
+                modified_nanos: 0,
+            },
+        };
+        std::fs::write(
+            directory.join("metadata.json"),
+            serde_json::to_vec(&metadata).unwrap(),
+        )
+        .unwrap();
+        Arc::new(PackManager::with_catalog(root, test_catalog()))
+    }
+
+    #[tokio::test]
+    async fn corrupt_pack_is_refused_as_not_installed_without_fallback() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("models").join("tinyasr");
+        let manager = write_pack(&root, b"not a real tzf model", b"not a real vad");
+        let recognizer = root.join("en-es-it-pt").join("en-es-it-pt.tzf");
+        let bytes = std::fs::read(&recognizer).unwrap();
+        std::fs::write(&recognizer, &bytes[..bytes.len() / 2]).unwrap();
+        assert!(manager.installed_pack("en-es-it-pt").is_none());
+
+        let runtime = Arc::new(ScribeRuntime::new(Arc::new(SystemBackend::with_manager(
+            manager,
+        ))));
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (sender, mut receiver) = provider_event_channel();
+        client.set_event_sender(sender);
+        assert!(matches!(
+            client.connect().await,
+            Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_pack_not_installed"
+        ));
+        assert!(matches!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::Error { code, message }
+                if code == "tinyasr_pack_not_installed" && message == "tinyasr_pack_not_installed"
+        ));
+        assert!(matches!(
+            client.send_audio(&pcm(0.1)).await,
+            Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_pack_not_installed"
+        ));
+    }
+
+    #[tokio::test]
+    async fn unloadable_pack_fails_explicitly_without_fallback() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("models").join("tinyasr");
+        let manager = write_pack(&root, b"not a real tzf model", b"not a real vad");
+        assert!(manager.installed_pack("en-es-it-pt").is_some());
+
+        let runtime = Arc::new(ScribeRuntime::new(Arc::new(SystemBackend::with_manager(
+            manager,
+        ))));
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (sender, mut receiver) = provider_event_channel();
+        client.set_event_sender(sender);
+        assert!(matches!(
+            client.connect().await,
+            Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_recognition_unavailable"
+        ));
+        assert!(matches!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::Error { code, message }
+                if code == "tinyasr_recognition_unavailable"
+                    && message == "tinyasr_recognition_unavailable"
+        ));
+        assert!(matches!(
+            client.send_audio(&pcm(0.1)).await,
+            Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_recognition_unavailable"
         ));
     }
 }
