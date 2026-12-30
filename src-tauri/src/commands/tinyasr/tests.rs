@@ -1,6 +1,9 @@
 //! TinyAsr command capability regressions.
 
 use super::super::tests::command_registered;
+use super::{pack_network, storage_root};
+use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
+use std::path::PathBuf;
 
 #[test]
 fn tinyasr_support_is_settings_only() {

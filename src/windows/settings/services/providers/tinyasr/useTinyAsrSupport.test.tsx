@@ -2,14 +2,15 @@
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { getTinyAsrSupport } from "../../../../../lib/ipc";
+import { getTinyAsrSupport, listenTinyAsrPack } from "../../../../../lib/ipc";
 import { useStore } from "../../../../../lib/store";
-import type { SettingsSnapshot, TinyAsrSupport } from "../../../../../lib/types";
+import type { SettingsSnapshot, TinyAsrPackEvent, TinyAsrSupport } from "../../../../../lib/types";
 import { useTinyAsrSupport, type TinyAsrSupportState } from "./useTinyAsrSupport";
 
 vi.mock("../../../../../lib/ipc", async importOriginal => ({
   ...await importOriginal<typeof import("../../../../../lib/ipc")>(),
   getTinyAsrSupport: vi.fn(),
+  listenTinyAsrPack: vi.fn(),
 }));
 
 const initial = useStore.getState();
@@ -19,6 +20,7 @@ const support: TinyAsrSupport = { available: true, revision: 1, languages: [
 const installed: TinyAsrSupport = { ...support, revision: 2, languages: support.languages.map(language => ({ ...language, status: "installed" as const, installed: true })) };
 let host: HTMLDivElement, root: Root;
 let current: TinyAsrSupportState;
+let packListener: ((event: TinyAsrPackEvent) => void) | null = null;
 
 function settings(revision = 1): SettingsSnapshot {
   return { ...initial.settings, activeProfileId: "tiny", sourceLanguage: "en", targetLanguage: "original",
@@ -35,6 +37,11 @@ const render = async (visible = true) => { await act(async () => root.render(<Ha
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.mocked(getTinyAsrSupport).mockReset().mockResolvedValue(support);
+  packListener = null;
+  vi.mocked(listenTinyAsrPack).mockReset().mockImplementation(async handler => {
+    packListener = handler;
+    return () => {};
+  });
   useStore.setState({ ...initial, settings: settings() }, true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -52,6 +59,42 @@ it("loads the support snapshot and refreshes when the pack revision changes", as
   await act(async () => useStore.setState({ settings: settings(2) }));
   expect(getTinyAsrSupport).toHaveBeenCalledTimes(2);
   expect(current.support).toEqual(installed);
+});
+
+it("updates pack status and progress from live pack events", async () => {
+  await render();
+  expect(packListener).not.toBeNull();
+  await act(async () => packListener!({
+    packId: "en-es-it-pt",
+    status: "downloading",
+    downloadedBytes: 25,
+    totalBytes: 100,
+    host: "hf-mirror.com",
+    revision: 5,
+  }));
+  expect(current.support?.revision).toBe(5);
+  expect(current.support?.languages[0]).toMatchObject({
+    status: "downloading",
+    downloading: true,
+    installed: false,
+    downloadedBytes: 25,
+    totalBytes: 100,
+    host: "hf-mirror.com",
+  });
+  await act(async () => packListener!({
+    packId: "en-es-it-pt",
+    status: "installed",
+    downloadedBytes: 100,
+    totalBytes: 100,
+    host: "huggingface.co",
+    revision: 6,
+  }));
+  expect(current.support?.languages[0]).toMatchObject({
+    status: "installed",
+    installed: true,
+    downloading: false,
+    host: "huggingface.co",
+  });
 });
 
 it("does not query while hidden and reports load failure", async () => {
