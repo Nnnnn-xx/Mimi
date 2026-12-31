@@ -30,6 +30,7 @@ import app.yuxino.mimi.android.provider.ServiceProvider
 import app.yuxino.mimi.android.provider.SharedRuntimeEngine
 import app.yuxino.mimi.android.provider.SubtitleBus
 import app.yuxino.mimi.android.provider.tinyAsrStorageRoot
+import app.yuxino.mimi.android.services.editor.ServiceSettingsActivity
 import app.yuxino.mimi.android.services.presentation.runtimeModelNames
 import app.yuxino.mimi.android.settings.SettingsStore
 import java.util.concurrent.CopyOnWriteArraySet
@@ -335,7 +336,7 @@ class MimiService : Service() {
         }
         captureProjectionForTests = if (testEngines != null) projection else null
         val configuration = if (testEngines == null) SettingsStore.runtimeConfiguration(this) else null
-        if (configuration?.optString("provider") == ServiceProvider.TINYASR.wireProvider) {
+        if (configuration?.optString("provider") == ServiceProvider.TINY_ASR.wireProvider) {
             // Recognition resolves installed packs from the shared manager; point it at
             // the same Android files directory used by the settings download flow.
             runCatching { NativeRuntimeConfiguration.tinyAsrSupport(tinyAsrStorageRoot(filesDir)) }
@@ -357,6 +358,7 @@ class MimiService : Service() {
                     }
                     override fun onError(code: String) = dispatch {
                         Toast.makeText(InterfaceLanguage.context(this@MimiService), providerErrorMessageResource(code), Toast.LENGTH_LONG).show()
+                        if (tinyAsrErrorOpensSettings(code)) openTinyAsrSettings()
                         stopEverything()
                     }
                     override fun onClosed() = dispatch { if (!finishingSession) stopEverything() }
@@ -462,6 +464,17 @@ class MimiService : Service() {
                 }
             }
         }
+    }
+
+    private fun openTinyAsrSettings() {
+        val profile = runCatching {
+            SettingsStore.profiles(this).firstOrNull { it.provider == ServiceProvider.TINY_ASR }
+        }.getOrNull()
+        val intent = Intent(this, ServiceSettingsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (profile != null) intent.putExtra("profileId", profile.id)
+        else intent.putExtra("provider", ServiceProvider.TINY_ASR.id)
+        runCatching { startActivity(intent) }
     }
 
     private fun stopEverything() {

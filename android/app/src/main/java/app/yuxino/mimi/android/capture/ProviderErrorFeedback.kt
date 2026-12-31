@@ -32,5 +32,15 @@ internal fun knownProviderErrorResource(code: String): Int? = when (code) {
     "tencent_quota_exhausted" -> R.string.tencent_quota_exhausted
     "tencent_capacity_exceeded" -> R.string.tencent_capacity_exceeded
     "tencent_provider_rejected" -> R.string.tencent_provider_rejected
+    "tinyasr_pack_not_installed" -> R.string.speech_tinyasr_assets_missing
+    "tinyasr_pack_downloading" -> R.string.speech_tinyasr_pack_downloading
+    "tinyasr_language_unsupported" -> R.string.speech_tinyasr_language_unsupported
+    "tinyasr_translation_language_unsupported" -> R.string.speech_tinyasr_translation_language_unsupported
+    "tinyasr_recognition_unavailable" -> R.string.speech_tinyasr_recognition_failed
     else -> null
 }
+
+/** Permanent TinyAsr failures that are resolved in the TinyAsr settings screen. */
+internal fun tinyAsrErrorOpensSettings(code: String): Boolean =
+    code == "tinyasr_pack_not_installed" || code == "tinyasr_pack_downloading"
+        || code == "tinyasr_recognition_unavailable"

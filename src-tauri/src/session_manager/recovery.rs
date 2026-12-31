@@ -14,7 +14,6 @@ use crate::clients::transport::provider_events::ProviderEvent;
 use crate::core::audio::audio_input::AudioSource;
 use crate::core::diagnostics::support_diagnostics::{RecoveryAction, SafeFailure};
 use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
-use crate::core::services::provider::ProviderKind;
 use crate::pipeline_log;
 use mimi_runtime::core::lifecycle::health::{probe_connection_health, HEALTH_CHECK_INTERVAL};
 use mimi_runtime::core::lifecycle::recovery::{
@@ -271,17 +270,12 @@ impl SessionManager {
         {
             return false;
         }
-        let records_network_latency =
-            self.active_settings
-                .lock()
-                .unwrap()
-                .as_ref()
-                .is_none_or(|configuration| {
-                    !matches!(
-                        configuration.provider,
-                        ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-                    )
-                });
+        let records_network_latency = self
+            .active_settings
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|configuration| !configuration.provider.is_on_device());
         let mut maximum_latency_ms = 0;
         let sources = self.sources();
         let mut completed_sources = 0;

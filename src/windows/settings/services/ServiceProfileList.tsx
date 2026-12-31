@@ -5,6 +5,7 @@ import { profileSelectionChangesSettings } from "../../../lib/profiles/profileLa
 import {
   credentialStateForTarget,
   isCustomSpeechProvider,
+  isOnDeviceProvider,
   textTranslationForProfile,
 } from "../../../lib/providers/providerCapabilities";
 import { speechRecognitionDisplayName } from "../../../lib/providers/speechRecognitionName";
@@ -84,7 +85,7 @@ export function ServiceProfileList({
               profile.languagePreset?.targetLanguage ?? settings.targetLanguage,
             );
             const currentLabel = credentialState === "present" ? I18N.settings.activeProfile : I18N.settings.currentProfile;
-            const credentialLabel = credentialStateText(credentialState, profile.provider === "appleSpeech" || profile.provider === "tinyAsr");
+            const credentialLabel = credentialStateText(credentialState, isOnDeviceProvider(profile.provider));
             return (
               <div
                 className="service-row"
@@ -106,7 +107,7 @@ export function ServiceProfileList({
                       )}
                       {credentialState !== "present" && (
                         <span className="service-row__state">
-                          <CredentialBadge state={credentialState} nativeSpeech={profile.provider === "appleSpeech" || profile.provider === "tinyAsr"} />
+                          <CredentialBadge state={credentialState} nativeSpeech={isOnDeviceProvider(profile.provider)} />
                         </span>
                       )}
                     </span>

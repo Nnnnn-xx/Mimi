@@ -380,6 +380,11 @@ impl fmt::Debug for ProviderCredentials {
 }
 
 impl ProviderCredentials {
+    /// Local recognition credentials need no persisted secret slot.
+    pub const fn is_on_device(&self) -> bool {
+        matches!(self, Self::AppleSpeech | Self::TinyAsr)
+    }
+
     /// Saved values are used only for blank draft fields; changed service
     /// addresses never inherit authentication for a different destination.
     pub fn resolve_draft(
@@ -892,7 +897,9 @@ impl ProviderCredentials {
     ) -> Result<String, ProviderCredentialsError> {
         let credentials = self.validated_for(provider)?;
         match credentials {
-            Self::AppleSpeech | Self::TinyAsr => Err(ProviderCredentialsError::ProviderMismatch),
+            credentials if credentials.is_on_device() => {
+                Err(ProviderCredentialsError::ProviderMismatch)
+            }
             Self::ApiKey { api_key } => Ok(api_key),
             other => serde_json::to_string(&other)
                 .map_err(|_| ProviderCredentialsError::InvalidStoredValue),
@@ -903,7 +910,7 @@ impl ProviderCredentials {
         provider: ProviderKind,
         value: &str,
     ) -> Result<Self, ProviderCredentialsError> {
-        if matches!(provider, ProviderKind::AppleSpeech | ProviderKind::TinyAsr) {
+        if provider.is_on_device() {
             return Err(ProviderCredentialsError::ProviderMismatch);
         }
         if value.trim().is_empty() {

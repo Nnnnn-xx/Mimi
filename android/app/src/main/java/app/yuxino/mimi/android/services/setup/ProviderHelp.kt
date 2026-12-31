@@ -52,7 +52,7 @@ internal fun providerHelp(provider: ServiceProvider): ProviderHelp = when (provi
     ServiceProvider.CUSTOM_HTTP -> ProviderHelp(R.string.speech_custom_http_help,
         "https://platform.openai.com/docs/guides/speech-to-text",
         "https://platform.openai.com/docs/pricing")
-    ServiceProvider.TINYASR -> ProviderHelp(R.string.speech_tinyasr_help,
+        ServiceProvider.TINY_ASR -> ProviderHelp(R.string.speech_tinyasr_help,
         "https://github.com/dkaraush/tinyasr",
         "https://huggingface.co/TelegramMessenger/TinyASR")
 }
@@ -85,7 +85,7 @@ internal fun speechProviderName(context: android.content.Context, provider: Serv
     ServiceProvider.OPENROUTER_REALTIME -> R.string.speech_openrouter_realtime_name
     ServiceProvider.OPENROUTER_REALTIME_ASR -> R.string.speech_openrouter_realtime_asr_name
     ServiceProvider.CUSTOM_HTTP -> R.string.speech_custom_http_name
-    ServiceProvider.TINYASR -> R.string.speech_tinyasr_name
+        ServiceProvider.TINY_ASR -> R.string.speech_tinyasr_name
 })
 
 internal fun providerDescription(context: android.content.Context, provider: ServiceProvider): String = context.getString(when (provider) {
@@ -101,5 +101,5 @@ internal fun providerDescription(context: android.content.Context, provider: Ser
     ServiceProvider.OPENROUTER_REALTIME -> R.string.speech_openrouter_realtime_detail
     ServiceProvider.OPENROUTER_REALTIME_ASR -> R.string.speech_openrouter_realtime_asr_detail
     ServiceProvider.CUSTOM_HTTP -> R.string.speech_custom_http_detail
-    ServiceProvider.TINYASR -> R.string.speech_tinyasr_detail
+        ServiceProvider.TINY_ASR -> R.string.speech_tinyasr_detail
 })

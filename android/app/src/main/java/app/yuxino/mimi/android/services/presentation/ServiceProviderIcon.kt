@@ -15,7 +15,7 @@ internal fun serviceProviderIcon(provider: ServiceProvider): Int = when (provide
     ServiceProvider.XAI -> R.drawable.ic_provider_xai
     ServiceProvider.OPENROUTER, ServiceProvider.OPENROUTER_REALTIME, ServiceProvider.OPENROUTER_REALTIME_ASR -> R.drawable.ic_provider_openrouter
     ServiceProvider.CUSTOM_HTTP -> R.drawable.ic_service_languages
-    ServiceProvider.TINYASR -> R.drawable.ic_provider_tinyasr
+    ServiceProvider.TINY_ASR -> R.drawable.ic_provider_tinyasr
 }
 
 internal fun translationProviderIcon(provider: app.yuxino.mimi.android.provider.TextTranslationProvider): Int = when (provider) {

@@ -78,6 +78,11 @@ pub fn normalize_provider_error_code(code: &str) -> &'static str {
         "apple_speech_runtime_timeout" => "apple_speech_runtime_timeout",
         "apple_speech_stream_closed" => "apple_speech_stream_closed",
         "apple_speech_result_backlog" => "apple_speech_result_backlog",
+        "tinyasr_pack_not_installed" => "tinyasr_pack_not_installed",
+        "tinyasr_pack_downloading" => "tinyasr_pack_downloading",
+        "tinyasr_language_unsupported" => "tinyasr_language_unsupported",
+        "tinyasr_translation_language_unsupported" => "tinyasr_translation_language_unsupported",
+        "tinyasr_recognition_unavailable" => "tinyasr_recognition_unavailable",
         "invalid_api_key"
         | "authentication_error"
         | "unauthorized"
@@ -109,6 +114,11 @@ pub fn provider_error_requires_user_action(error: &str) -> bool {
                 | "apple_translation_assets_missing"
                 | "apple_translation_language_unsupported"
                 | "apple_translation_invalid_input"
+                | "tinyasr_pack_not_installed"
+                | "tinyasr_pack_downloading"
+                | "tinyasr_language_unsupported"
+                | "tinyasr_translation_language_unsupported"
+                | "tinyasr_recognition_unavailable"
                 | "credential_authentication_failed"
                 | "custom_speech_authentication_failed"
                 | "custom_speech_quota_exhausted"
@@ -613,6 +623,24 @@ mod schedule_tests {
                 case["requiresUserAction"].as_bool().unwrap(),
                 "{id}"
             );
+        }
+    }
+
+    #[test]
+    fn tiny_asr_pack_failures_are_permanent_and_require_user_action() {
+        for code in [
+            "tinyasr_pack_not_installed",
+            "tinyasr_pack_downloading",
+            "tinyasr_language_unsupported",
+            "tinyasr_translation_language_unsupported",
+            "tinyasr_recognition_unavailable",
+        ] {
+            assert_eq!(normalize_provider_error_code(code), code);
+            assert!(provider_error_requires_user_action(code), "{code}");
+            assert!(!provider_error_is_retryable(code), "{code}");
+            assert!(!provider_error_requires_user_action(&format!(
+                "{code}: detail"
+            )));
         }
     }
 

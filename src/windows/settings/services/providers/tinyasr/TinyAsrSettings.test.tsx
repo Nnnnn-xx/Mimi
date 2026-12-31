@@ -174,6 +174,33 @@ it("shows download and delete errors from explicit pack actions", async () => {
   expect(host.textContent).toContain(I18N.settings.tinyAsrDeleteFailed);
 });
 
+it("shows the no-mapping state without targeting another language's pack", async () => {
+  await render({ settings: { ...settings(), sourceLanguage: "auto" } });
+  expect(host.textContent).toContain(I18N.settings.tinyAsrLanguageUnsupported);
+  expect(host.querySelector(".tinyasr-resource-status")).toBeNull();
+  expect(host.querySelector(".tinyasr-pack-actions")).toBeNull();
+  expect([...host.querySelectorAll("button")].some(button => button.textContent === I18N.settings.tinyAsrDownload)).toBe(false);
+  expect(prepareTinyAsrPack).not.toHaveBeenCalled();
+  await choose("en");
+  expect(switchSource).toHaveBeenCalledExactlyOnceWith("en");
+});
+
+it("renders the speech connection check for the mapped language", async () => {
+  const connectionCheck = vi.fn((draft: unknown, source?: string) =>
+    <div data-testid="connection-check" data-draft={draft === null ? "null" : draft === undefined ? "saved" : "draft"} data-source={source} />);
+  await render({ connectionCheck });
+  const check = host.querySelector('[data-testid="connection-check"]')!;
+  expect(check.getAttribute("data-source")).toBe("en");
+  expect(check.getAttribute("data-draft")).toBe("null");
+  const installed: TinyAsrSupport = {
+    ...support,
+    languages: support.languages.map(language => language.sourceLanguage === "en"
+      ? { ...language, status: "installed", installed: true } : language),
+  };
+  await render({ support: installed, connectionCheck });
+  expect(host.querySelector('[data-testid="connection-check"]')!.getAttribute("data-draft")).toBe("saved");
+});
+
 it("shows loading, retry and unavailable states", async () => {
   await render({ loading: true, support: null });
   expect(host.textContent).toContain(I18N.settings.tinyAsrLoading);

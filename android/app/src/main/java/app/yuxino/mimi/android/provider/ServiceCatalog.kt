@@ -28,7 +28,7 @@ enum class ServiceProvider(
     CUSTOM_HTTP("customOpenAIHttpASR", "Custom HTTP ASR",
         listOf(CredentialField("endpoint", "Endpoint", false), CredentialField("model", "Model", false),
             CredentialField("apiKey", "API Key"))),
-    TINYASR("tinyAsr", "TinyAsr", emptyList());
+    TINY_ASR("tinyAsr", "TinyAsr", emptyList());
 
     val wireProvider: String get() = when (this) {
         DASHSCOPE -> "alibabaCloud"
@@ -43,12 +43,12 @@ enum class ServiceProvider(
         CUSTOM_HTTP -> "customOpenAIHttpASR"
         OPENROUTER_REALTIME -> "openRouterRealtime"
         OPENROUTER_REALTIME_ASR -> "openRouterRealtimeAsr"
-        TINYASR -> "tinyAsr"
+        TINY_ASR -> "tinyAsr"
     }
     /** Standalone HTTP transcription. OpenRouter is the fixed-endpoint form of the same runtime. */
     val isHttpAsr: Boolean get() = this == OPENROUTER || this == CUSTOM_HTTP
     /** Original captions by default, with an optional independent text translator. */
-    val defaultsToOriginalCaptions: Boolean get() = isHttpAsr || this == OPENROUTER_REALTIME_ASR || this == TINYASR
+    val defaultsToOriginalCaptions: Boolean get() = isHttpAsr || this == OPENROUTER_REALTIME_ASR || this == TINY_ASR
     val sources: List<String> get() = sourcesForTranslation(TextTranslationProvider.BUILTIN)
     val targets: List<String> get() = targetsForTranslation(TextTranslationProvider.BUILTIN)
 
@@ -192,7 +192,7 @@ internal val SERVICE_PROVIDER_GROUPS: List<ServiceProviderGroup> = listOf(
     ),
     ServiceProviderGroup(
         "local",
-        listOf(ServiceProvider.TINYASR),
+        listOf(ServiceProvider.TINY_ASR),
     ),
     ServiceProviderGroup(
         "moreCloud",
@@ -248,7 +248,7 @@ internal fun ServiceConfiguration.runtimeCredentials(): JSONObject {
             .put("model", value("model")).put("apiKey", value("apiKey"))
         ServiceProvider.CUSTOM_HTTP -> credential("customSpeech").put("endpoint", value("endpoint"))
             .put("model", value("model")).put("apiKey", value("apiKey"))
-        ServiceProvider.TINYASR -> credential("tinyAsr")
+        ServiceProvider.TINY_ASR -> credential("tinyAsr")
         else -> credential("apiKey").put("apiKey", value("apiKey"))
     }
 }

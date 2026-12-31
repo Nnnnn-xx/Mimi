@@ -5,7 +5,7 @@ import type {
   ServiceProvider,
   SpeechTranslationMode,
 } from "../types";
-import { isChatCompletionsTranslation, isCustomSpeechProvider, isIndependentAsrProfile, textTranslationForProfile } from "./providerCapabilities";
+import { isChatCompletionsTranslation, isCustomSpeechProvider, isIndependentAsrProfile, isOnDeviceProvider, textTranslationForProfile } from "./providerCapabilities";
 
 /** Dedicated desktop OpenRouter recognition uses the official HTTP transcription API. */
 export const OPENROUTER_SPEECH_ENDPOINT = "https://openrouter.ai/api/v1";
@@ -46,10 +46,8 @@ export function credentialFieldsForProvider(
   provider: ServiceProvider,
   speechTranslationMode?: SpeechTranslationMode,
 ): readonly CredentialFieldName[] {
+  if (isOnDeviceProvider(provider)) return [];
   switch (provider) {
-    case "appleSpeech":
-    case "tinyAsr":
-      return [];
     case "customDashScopeASR":
     case "customOpenAIASR":
     case "customOpenAIHttpASR":
@@ -92,7 +90,7 @@ export function buildProviderProbeCredentials(
 }
 
 function buildProviderInput(provider: ServiceProvider, draft: CredentialDraft, savedFields: readonly string[], speechTranslationMode?: SpeechTranslationMode): ProviderCredentialsInput | null {
-  if (provider === "appleSpeech" || provider === "tinyAsr") return null;
+  if (isOnDeviceProvider(provider)) return null;
   const values = Object.fromEntries(
     Object.entries(draft).map(([key, value]) => [key, value.trim()]),
   ) as CredentialDraft;

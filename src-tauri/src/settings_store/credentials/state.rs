@@ -107,10 +107,7 @@ impl SettingsStore {
     }
 
     fn speech_presence_for_snapshot(&self, profile: &ServiceProfile) -> CredentialState {
-        if matches!(
-            profile.provider,
-            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-        ) {
+        if profile.provider.is_on_device() {
             return CredentialState::Present;
         }
         Self::presence_state(self.secret_present(&credential_account(profile)))

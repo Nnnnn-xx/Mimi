@@ -3,7 +3,7 @@
 
 use super::{
     mapping, PackRuntime, SourceLanguage, SupportCache, TinyAsrPackStatus, TinyAsrSupport, PACKS,
-    PINNED_REVISION, UPSTREAM_REPO,
+    PINNED_REVISION,
 };
 use crate::clients::transport::provider_network::ProviderNetwork;
 use flate2::read::GzDecoder;
@@ -565,8 +565,6 @@ impl PackManager {
         staging: &Path,
     ) -> Result<String, DownloadFailure> {
         let total = pack.size_bytes();
-        let mut completed = 0u64;
-        let mut tracker = ProgressTracker::new();
         let first_host = self
             .hosts
             .first()
@@ -581,24 +579,21 @@ impl PackManager {
             (&pack.vad, VAD_INSTALLED_NAME),
         ];
         let mut file_metadata = Vec::with_capacity(2);
+        let mut context = DownloadContext {
+            pack_id: &pack.id,
+            network: &network,
+            cancel_rx,
+            total,
+            completed: 0,
+            tracker: ProgressTracker::new(),
+        };
         for (file, installed_name) in files {
-            let (gz_path, host) = self
-                .download_file(
-                    &pack.id,
-                    file,
-                    staging,
-                    &network,
-                    cancel_rx,
-                    total,
-                    completed,
-                    &mut tracker,
-                )
-                .await?;
+            let (gz_path, host) = self.download_file(file, staging, &mut context).await?;
             if host != first_host {
                 fallback_host = Some(host.clone());
             }
             last_host = Some(host);
-            if *cancel_rx.borrow() {
+            if *context.cancel_rx.borrow() {
                 return Err(DownloadFailure::Cancelled);
             }
             let installed_path = staging.join(installed_name);
@@ -610,17 +605,19 @@ impl PackManager {
                 sha256: decompressed.sha256,
                 modified_nanos: decompressed.modified_nanos,
             });
-            completed += file.size;
+            context.completed += file.size;
             let current_host = fallback_host.as_deref().or(last_host.as_deref());
             self.update_progress(
                 &pack.id,
-                completed,
-                total,
+                context.completed,
+                context.total,
                 current_host,
-                tracker.should_emit(completed, total),
+                context
+                    .tracker
+                    .should_emit(context.completed, context.total),
             );
         }
-        if *cancel_rx.borrow() {
+        if *context.cancel_rx.borrow() {
             return Err(DownloadFailure::Cancelled);
         }
         let mut metadata_iter = file_metadata.into_iter();
@@ -639,7 +636,7 @@ impl PackManager {
             .map_err(|_| DownloadFailure::Failed("tinyasr_pack_storage_failed"))?;
         fs::write(staging.join(METADATA_FILE), bytes)
             .map_err(|_| DownloadFailure::Failed("tinyasr_pack_storage_failed"))?;
-        if *cancel_rx.borrow() {
+        if *context.cancel_rx.borrow() {
             return Err(DownloadFailure::Cancelled);
         }
         let final_dir = self.storage_root.join(&pack.id);
@@ -655,35 +652,24 @@ impl PackManager {
         Ok(metadata.host)
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn download_file(
         &self,
-        pack_id: &str,
         file: &CatalogFile,
         staging: &Path,
-        network: &ProviderNetwork,
-        cancel_rx: &mut watch::Receiver<bool>,
-        total: u64,
-        completed: u64,
-        tracker: &mut ProgressTracker,
+        context: &mut DownloadContext<'_>,
     ) -> Result<(PathBuf, String), DownloadFailure> {
+        let pack_id = context.pack_id;
+        let completed = context.completed;
+        let total = context.total;
         for host in &self.hosts {
-            if *cancel_rx.borrow() {
+            if *context.cancel_rx.borrow() {
                 return Err(DownloadFailure::Cancelled);
             }
             let gz_path = staging.join(format!("{}.download", file.name));
-            let url = format!(
-                "{host}/{UPSTREAM_REPO}/resolve/{PINNED_REVISION}/models/{}",
-                file.name
-            );
+            let url = super::pack_file_url(host, &file.name);
             let host_authority = authority(host);
             self.update_progress(pack_id, completed, total, Some(&host_authority), false);
-            match self
-                .download_from_host(
-                    pack_id, &url, file, &gz_path, network, cancel_rx, total, completed, tracker,
-                )
-                .await
-            {
+            match self.download_from_host(&url, file, &gz_path, context).await {
                 Ok(()) => return Ok((gz_path, host_authority)),
                 Err(DownloadFailure::Cancelled) => {
                     let _ = fs::remove_file(&gz_path);
@@ -700,24 +686,22 @@ impl PackManager {
         Err(DownloadFailure::Failed("tinyasr_pack_download_failed"))
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn download_from_host(
         &self,
-        pack_id: &str,
         url: &str,
         file: &CatalogFile,
         gz_path: &Path,
-        network: &ProviderNetwork,
-        cancel_rx: &mut watch::Receiver<bool>,
-        total: u64,
-        completed: u64,
-        tracker: &mut ProgressTracker,
+        context: &mut DownloadContext<'_>,
     ) -> Result<(), DownloadFailure> {
+        let pack_id = context.pack_id;
+        let network = context.network;
+        let total = context.total;
+        let completed = context.completed;
         let mut current = url::Url::parse(url)
             .map_err(|_| DownloadFailure::Failed("tinyasr_pack_download_failed"))?;
         let mut response = None;
         for _ in 0..=MAX_REDIRECTS {
-            if *cancel_rx.borrow() {
+            if *context.cancel_rx.borrow() {
                 return Err(DownloadFailure::Cancelled);
             }
             let client = network
@@ -728,7 +712,7 @@ impl PackManager {
             let request = client.get(current.clone()).send();
             let sent = tokio::select! {
                 biased;
-                _ = wait_cancel(cancel_rx) => return Err(DownloadFailure::Cancelled),
+                _ = wait_cancel(context.cancel_rx) => return Err(DownloadFailure::Cancelled),
                 result = request => result,
             };
             let response_value =
@@ -763,7 +747,7 @@ impl PackManager {
         loop {
             let next = tokio::select! {
                 biased;
-                _ = wait_cancel(cancel_rx) => return Err(DownloadFailure::Cancelled),
+                _ = wait_cancel(context.cancel_rx) => return Err(DownloadFailure::Cancelled),
                 next = stream.next() => next,
             };
             let Some(chunk) = next else { break };
@@ -778,7 +762,7 @@ impl PackManager {
                 .write_all(&bytes)
                 .map_err(|_| DownloadFailure::Failed("tinyasr_pack_storage_failed"))?;
             let overall = completed + downloaded;
-            let emit = tracker.should_emit(overall, total);
+            let emit = context.tracker.should_emit(overall, total);
             self.update_progress(pack_id, overall, total, None, emit);
         }
         output
@@ -793,6 +777,15 @@ impl PackManager {
         }
         Ok(())
     }
+}
+
+struct DownloadContext<'a> {
+    pack_id: &'a str,
+    network: &'a ProviderNetwork,
+    cancel_rx: &'a mut watch::Receiver<bool>,
+    total: u64,
+    completed: u64,
+    tracker: ProgressTracker,
 }
 
 struct DecompressedFile {

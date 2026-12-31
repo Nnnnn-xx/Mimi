@@ -11,9 +11,7 @@ use crate::core::models::{
     TranslationMode,
 };
 use crate::core::services::network_proxy::ProxyConfig;
-use crate::core::services::provider::{
-    ProviderKind, ProviderPreferences, ServiceProfile, TextTranslation,
-};
+use crate::core::services::provider::{ProviderPreferences, ServiceProfile, TextTranslation};
 use crate::core::ui::overlay_layout::normalize_font_size;
 use crate::core::ui::subtitle_font::normalize_family_name;
 use serde::{Deserialize, Serialize};
@@ -188,12 +186,7 @@ pub(super) fn profile_selection_preferences(
     profile: &ServiceProfile,
     source_language: Option<SourceLanguage>,
 ) -> Result<Preferences, String> {
-    if source_language.is_some()
-        && !matches!(
-            profile.provider,
-            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-        )
-    {
+    if source_language.is_some() && !profile.provider.is_on_device() {
         return Err("apple_speech_source_override_invalid".into());
     }
     if source_language.is_none() {
@@ -208,24 +201,17 @@ pub(super) fn profile_selection_preferences(
     normalize_preferences_value(&mut prefs, profile);
     if let Some(source) = source_language {
         if source == SourceLanguage::Automatic {
-            return Err(if profile.provider == ProviderKind::TinyAsr {
-                "tinyasr_language_unsupported"
-            } else {
-                "apple_speech_language_unsupported"
-            }
-            .into());
+            return Err(profile.provider.language_unsupported_label().into());
         }
         if !profile
             .capabilities(prefs.target_language)
             .source_languages
             .contains(&source)
         {
-            return Err(if profile.provider == ProviderKind::TinyAsr {
-                "tinyasr_translation_language_unsupported"
-            } else {
-                "apple_speech_translation_language_unsupported"
-            }
-            .into());
+            return Err(profile
+                .provider
+                .translation_language_unsupported_label()
+                .into());
         }
         prefs.source_language = source;
     }

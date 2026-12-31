@@ -806,6 +806,13 @@ impl ConnectError {
             "apple_speech_status_failed" => "apple_speech_status_failed",
             "apple_speech_setup_timeout" => "apple_speech_setup_timeout",
             "apple_speech_service_unavailable" => "apple_speech_service_unavailable",
+            "tinyasr_pack_not_installed" => "tinyasr_pack_not_installed",
+            "tinyasr_pack_downloading" => "tinyasr_pack_downloading",
+            "tinyasr_language_unsupported" => "tinyasr_language_unsupported",
+            "tinyasr_translation_language_unsupported" => {
+                "tinyasr_translation_language_unsupported"
+            }
+            "tinyasr_recognition_unavailable" => "tinyasr_recognition_unavailable",
             _ => return None,
         })
     }
@@ -852,6 +859,13 @@ impl ConnectError {
         {
             if let Some(code) = self.recognition_failure_label() {
                 return crate::core::lifecycle::recovery::normalize_provider_error_code(code);
+            }
+        }
+        // Permanent on-device pack failures stay actionable instead of being
+        // collapsed into the generic configuration failure below.
+        if let Some(label) = self.recognition_failure_label() {
+            if label.starts_with("tinyasr_") {
+                return label;
             }
         }
         if let Self::MT(error) = self {
@@ -915,7 +929,11 @@ impl ConnectError {
             | Reason::AppleSpeechLanguageUnsupported
             | Reason::AppleTranslationAssetsMissing
             | Reason::AppleTranslationUnavailable
-            | Reason::AppleTranslationLanguageUnsupported => "invalid_configuration",
+            | Reason::AppleTranslationLanguageUnsupported
+            | Reason::TinyAsrPackNotInstalled
+            | Reason::TinyAsrPackDownloading
+            | Reason::TinyAsrLanguageUnsupported
+            | Reason::TinyAsrRecognitionUnavailable => "invalid_configuration",
             _ => "transport_error",
         }
     }

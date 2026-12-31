@@ -70,14 +70,31 @@ class TinyAsrPacksTest {
         val japanese = parsed.forSource("ja")!!
         assertTrue(japanese.notInstalled)
         assertEquals("tinyasr_pack_checksum_mismatch", japanese.error)
-        assertEquals(100, TinyAsrPack("", "", "", 10, "downloading", 11, 10, null, null).progressPercent)
-        assertEquals(0, TinyAsrPack("", "", "", 0, "downloading", 0, 0, null, null).progressPercent)
+        assertEquals(100, TinyAsrPack("", "", "", 10, TinyAsrPackStatus.DOWNLOADING, 11, 10, null, null).progressPercent)
+        assertEquals(0, TinyAsrPack("", "", "", 0, TinyAsrPackStatus.DOWNLOADING, 0, 0, null, null).progressPercent)
         assertEquals("32.2 MB", formatTinyAsrBytes(33_800_000))
 
         val polled = parseTinyAsrPackEvent(event("en-es-it-pt", "downloading", 1_048_576, 2_097_152, "hf-mirror.com"))
         assertEquals(50, polled.progressPercent)
         assertTrue(polled.downloading)
         assertNull(polled.error)
+
+        assertEquals(TinyAsrPackStatus.INSTALLED, english.status)
+        assertEquals(TinyAsrPackStatus.DOWNLOADING, chinese.status)
+        assertEquals(TinyAsrPackStatus.NOT_INSTALLED, japanese.status)
+        assertEquals(TinyAsrPackStatus.NOT_INSTALLED, TinyAsrPackStatus.parse("unknown"))
+        val view = TinyAsrPackView.from(polled, 4_000_000)
+        assertEquals(TinyAsrPackStatus.DOWNLOADING, view.status)
+        assertEquals("en-es-it-pt", view.packId)
+        assertEquals(50, view.progressPercent)
+        assertEquals("hf-mirror.com", view.host)
+        assertEquals(tinyAsrStatusResource(TinyAsrPackStatus.INSTALLED), app.yuxino.mimi.android.R.string.speech_tinyasr_pack_installed)
+        assertEquals(tinyAsrStatusResource(TinyAsrPackStatus.DOWNLOADING), app.yuxino.mimi.android.R.string.speech_tinyasr_pack_downloading)
+        assertEquals(tinyAsrStatusResource(TinyAsrPackStatus.NOT_INSTALLED), app.yuxino.mimi.android.R.string.speech_tinyasr_pack_not_installed)
+        val installedView = TinyAsrPackView.from(english)
+        assertTrue(installedView.installed)
+        assertFalse(installedView.downloading)
+        assertFalse(installedView.notInstalled)
     }
 
     @Test fun languagePickerMarksMissingPacksAndDirectsToSettingsWithoutAutomaticDownload() {
@@ -91,6 +108,21 @@ class TinyAsrPacksTest {
             .forSource("en")!!
         assertEquals(TinyAsrLanguageAction.SELECT, tinyAsrLanguageAction(installed))
         assertEquals(TinyAsrLanguageAction.SELECT, tinyAsrLanguageAction(null))
+    }
+
+    @Test fun detachingTheSettingsViewNeverCancelsTheNativeDownload() {
+        var cancelled = false
+        val handle = TinyAsrDownloadHandle()
+        handle.attach(TinyAsrDownloadCall { cancelled = true })
+        assertTrue(handle.attached)
+        handle.detachView()
+        assertFalse(handle.attached)
+        assertFalse(cancelled)
+        assertFalse(handle.cancel())
+        assertFalse(cancelled)
+        handle.attach(TinyAsrDownloadCall { cancelled = true })
+        assertTrue(handle.cancel())
+        assertTrue(cancelled)
     }
 
     @Test fun errorCodesMapToStableUserFacingKinds() {

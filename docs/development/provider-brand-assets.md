@@ -18,7 +18,8 @@ their ownership remains with the respective providers.
 | xAI | `xai.png` | [Official API console](https://console.x.ai/), [official favicon](https://console.x.ai/favicon.ico) | Lossless ICO to PNG conversion, original 32 px pixels. Uses the API console's xAI mark. |
 | DeepL | `deepl-blue.svg`, `deepl-white.svg` | [Official press brand assets](https://www.deepl.com/en/press), [official logo ZIP](https://assets.ctfassets.net/pplyeawnfzc7/2vv9U6WXbhq7TteXDBMIAf/6da6c10c83676960468a3a8b58956757/DeepL_Official_Logo_-20250707T082253Z-1-001.zip) | Extracted the original symbol path from the digital RGB blue and white SVGs; omitted the wordmark, preserved path geometry and original fills. Choose the supplied white version in dark settings. |
 | DeepLX adapter | `deeplx.svg` | [Legacy official documentation site](https://deeplx.owo.network/), [published header logo](https://deeplx.owo.network/logo.svg) | Cropped transparent viewBox padding to match the visible size of the DeepL mark; original paths, fills and aspect ratio are preserved. A white backing in dark settings keeps the original black artwork visible without recoloring it. |
-| Apple Speech | `apple-black.svg`, `apple-white.svg` | [Apple homepage](https://www.apple.com/) global navigation Apple SVG, retrieved 2026-10-05 | Original navigation symbol path, unchanged geometry. Cropped empty navigation padding in the viewBox; explicit black/white fills reproduce the monochrome navigation mark in light/dark themes. Desktop macOS capability only; no Android asset or support implied. |
+ | Apple Speech | `apple-black.svg`, `apple-white.svg` | [Apple homepage](https://www.apple.com/) global navigation Apple SVG, retrieved 2026-10-05 | Original navigation symbol path, unchanged geometry. Cropped empty navigation padding in the viewBox; explicit black/white fills reproduce the monochrome navigation mark in light/dark themes. Desktop macOS capability only; no Android asset or support implied. |
+ | TinyAsr | Lucide `audio-lines` glyph: desktop `AudioLines` from `lucide-react`, Android `ic_provider_tinyasr.xml` | [Lucide `audio-lines`](https://lucide.dev/icons/audio-lines), ISC license | No official TinyASR product mark is published, so no product logo is bundled. The neutral Lucide `audio-lines` glyph is reused unchanged and its ISC license is recorded in `android/THIRD_PARTY_NOTICES.md`; it identifies an on-device recognition provider and implies no affiliation. |
 
 The DeepLX asset identifies Mimi's existing legacy adapter using the mark
 published by its documentation site. It repeats DeepL's symbol; this does not
@@ -26,8 +27,10 @@ claim an independently designed mark or affiliation with DeepL. The
 [current upstream repository](https://github.com/OwO-Network/DLX) was renamed
 to DLX and removed DeepL branding; this asset does not identify that newer brand.
 
-ChatMock and OpenAI-compatible text translation use the neutral Lucide `Languages` glyph.
-Compatibility identifies an API format, not OpenAI ownership or affiliation.
+ ChatMock and OpenAI-compatible text translation use the neutral Lucide `Languages` glyph.
+ TinyAsr uses the neutral Lucide `audio-lines` glyph because upstream publishes no
+ verified product mark; the glyph is not presented as an official TinyAsr logo.
+ Compatibility identifies an API format, not OpenAI ownership or affiliation.
 
 The compatible route's Quick setup picker identifies concrete text services with
 their own marks in both the selected value and every dropdown row. Custom keeps
