@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "TinyAsr 設定を開く",
   "speechTinyAsrLanguageSelected": "入力言語を設定しました。",
   "speechTinyAsrRecognitionFailed": "TinyAsr の認識に失敗しました。字幕を再開始してもう一度お試しください。",
-  "speechTinyAsrResourcesHelp": "TinyAsr 言語パックが対応する入力言語を選択してください。"
+  "speechTinyAsrResourcesHelp": "TinyAsr 言語パックが対応する入力言語を選択してください。",
+  "speechTinyAsrManageModels": "モデル管理",
+  "speechTinyAsrModelsTitle": "TinyAsr モデル",
+  "speechTinyAsrSearchLanguages": "言語を検索",
+  "speechTinyAsrNoMatchingLanguages": "一致する言語がありません"
 } as const;

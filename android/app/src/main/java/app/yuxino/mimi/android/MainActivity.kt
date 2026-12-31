@@ -37,12 +37,14 @@ import app.yuxino.mimi.android.presets.LanguagePreset
 import app.yuxino.mimi.android.presets.PresetImport
 import app.yuxino.mimi.android.provider.NativeRuntimeConfiguration
 import app.yuxino.mimi.android.provider.TinyAsrLanguageAction
+import app.yuxino.mimi.android.provider.TinyAsrPackController
 import app.yuxino.mimi.android.provider.parseTinyAsrSupport
 import app.yuxino.mimi.android.provider.tinyAsrLanguageAction
 import app.yuxino.mimi.android.provider.tinyAsrStatusResource
 import app.yuxino.mimi.android.provider.tinyAsrStorageRoot
 import app.yuxino.mimi.android.services.editor.ServiceSettingsActivity
 import app.yuxino.mimi.android.services.editor.ServiceSettingsUi
+import app.yuxino.mimi.android.services.editor.TinyAsrPackManagerSheet
 import app.yuxino.mimi.android.services.presentation.modelNamesLabel
 import app.yuxino.mimi.android.services.presentation.runtimeModelNames
 import app.yuxino.mimi.android.services.presentation.serviceProviderIcon
@@ -531,16 +533,17 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     dialog.dismiss()
                     if (provider == app.yuxino.mimi.android.provider.ServiceProvider.TINY_ASR &&
-                        tinyAsrLanguageAction(pack) == TinyAsrLanguageAction.OPEN_SETTINGS) {
-                        if (code != selected) saveLanguage(true, code)
-                        val profile = SettingsStore.profiles(this@MainActivity)
-                            .firstOrNull { it.provider == app.yuxino.mimi.android.provider.ServiceProvider.TINY_ASR }
-                        val intent = Intent(this@MainActivity, ServiceSettingsActivity::class.java)
-                        if (profile != null) intent.putExtra("profileId", profile.id)
-                        else intent.putExtra("provider", app.yuxino.mimi.android.provider.ServiceProvider.TINY_ASR.id)
-                        startActivity(intent)
-                        Snackbar.make(findViewById(android.R.id.content),
-                            getString(R.string.speech_tinyasr_assets_missing), Snackbar.LENGTH_LONG).show()
+                        tinyAsrLanguageAction(pack) == TinyAsrLanguageAction.OPEN_MODELS) {
+                        if (code != selected) {
+                            saveLanguage(true, code)
+                            refreshUi()
+                        }
+                        TinyAsrPackManagerSheet.show(
+                            this@MainActivity,
+                            TinyAsrPackController(tinyAsrStorageRoot(filesDir)),
+                            pack?.packId,
+                            !MimiService.isSessionBusy,
+                        ) { if (!isFinishing && !isDestroyed) refreshUi() }
                         return@setOnClickListener
                     }
                     if (code != selected) {

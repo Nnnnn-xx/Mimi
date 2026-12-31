@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "Ouvrir les paramètres TinyAsr",
   "speechTinyAsrLanguageSelected": "Langue source définie.",
   "speechTinyAsrRecognitionFailed": "Échec de la reconnaissance TinyAsr. Redémarrez les sous-titres et réessayez.",
-  "speechTinyAsrResourcesHelp": "Choisissez une langue source couverte par un pack linguistique TinyAsr."
+  "speechTinyAsrResourcesHelp": "Choisissez une langue source couverte par un pack linguistique TinyAsr.",
+  "speechTinyAsrManageModels": "Gérer les modèles",
+  "speechTinyAsrModelsTitle": "Modèles TinyAsr",
+  "speechTinyAsrSearchLanguages": "Rechercher une langue",
+  "speechTinyAsrNoMatchingLanguages": "Aucune langue correspondante"
 } as const;

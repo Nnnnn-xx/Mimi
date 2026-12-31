@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Lingua sorgente impostata.</string>
     <string name="speech_tinyasr_recognition_failed">Riconoscimento TinyAsr non riuscito. Riavvia i sottotitoli e riprova.</string>
     <string name="speech_tinyasr_resources_help">Scegli una lingua sorgente coperta da un pacchetto linguistico TinyAsr.</string>
+    <string name="speech_tinyasr_manage_models">Gestisci modelli</string>
+    <string name="speech_tinyasr_models_title">Modelli TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">Cerca lingue</string>
+    <string name="speech_tinyasr_no_matching_languages">Nessuna lingua corrispondente</string>
 </resources>

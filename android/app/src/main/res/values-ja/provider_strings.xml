@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">入力言語を設定しました。</string>
     <string name="speech_tinyasr_recognition_failed">TinyAsr の認識に失敗しました。字幕を再開始してもう一度お試しください。</string>
     <string name="speech_tinyasr_resources_help">TinyAsr 言語パックが対応する入力言語を選択してください。</string>
+    <string name="speech_tinyasr_manage_models">モデル管理</string>
+    <string name="speech_tinyasr_models_title">TinyAsr モデル</string>
+    <string name="speech_tinyasr_search_languages">言語を検索</string>
+    <string name="speech_tinyasr_no_matching_languages">一致する言語がありません</string>
 </resources>

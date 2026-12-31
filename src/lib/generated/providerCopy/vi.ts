@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "Mở cài đặt TinyAsr",
   "speechTinyAsrLanguageSelected": "Đã đặt ngôn ngữ nguồn.",
   "speechTinyAsrRecognitionFailed": "Nhận dạng TinyAsr thất bại. Khởi động lại phụ đề và thử lại.",
-  "speechTinyAsrResourcesHelp": "Chọn ngôn ngữ nguồn được gói ngôn ngữ TinyAsr hỗ trợ."
+  "speechTinyAsrResourcesHelp": "Chọn ngôn ngữ nguồn được gói ngôn ngữ TinyAsr hỗ trợ.",
+  "speechTinyAsrManageModels": "Quản lý mô hình",
+  "speechTinyAsrModelsTitle": "Mô hình TinyAsr",
+  "speechTinyAsrSearchLanguages": "Tìm ngôn ngữ",
+  "speechTinyAsrNoMatchingLanguages": "Không có ngôn ngữ phù hợp"
 } as const;

@@ -162,11 +162,59 @@ internal fun parseTinyAsrPackEvent(json: JSONObject): TinyAsrPackEvent = TinyAsr
     revision = json.optLong("revision"),
 )
 
-internal enum class TinyAsrLanguageAction { SELECT, OPEN_SETTINGS }
+internal data class TinyAsrPackGroup(
+    val packId: String,
+    val languages: List<TinyAsrPack>,
+) {
+    val first: TinyAsrPack get() = languages.first()
+    val packSizeBytes: Long get() = first.packSizeBytes
+    val status: TinyAsrPackStatus get() = first.status
+    val downloadedBytes: Long get() = first.downloadedBytes
+    val totalBytes: Long get() = first.totalBytes
+    val host: String? get() = first.host
+    val error: String? get() = first.error
+    val installed: Boolean get() = status == TinyAsrPackStatus.INSTALLED
+    val downloading: Boolean get() = status == TinyAsrPackStatus.DOWNLOADING
+    val notInstalled: Boolean get() = status == TinyAsrPackStatus.NOT_INSTALLED
+    val totalBytesForDisplay: Long get() = if (totalBytes > 0) totalBytes else packSizeBytes
+    val progressPercent: Int get() = tinyAsrProgressPercent(downloadedBytes, totalBytesForDisplay)
+}
 
-/** A missing Language Pack is never downloaded from the language picker. */
+internal fun groupTinyAsrPacks(languages: List<TinyAsrPack>): List<TinyAsrPackGroup> {
+    val grouped = LinkedHashMap<String, MutableList<TinyAsrPack>>()
+    for (language in languages) {
+        grouped.getOrPut(language.packId) { mutableListOf() }.add(language)
+    }
+    return grouped.map { (packId, packs) -> TinyAsrPackGroup(packId, packs) }
+}
+
+/** One Source Language per distinct model language in a pack, for display and search. */
+internal fun tinyAsrPackDisplayCodes(group: TinyAsrPackGroup): List<String> {
+    val seen = mutableSetOf<String>()
+    return group.languages.mapNotNull { language ->
+        if (seen.add(language.modelLanguage)) language.sourceLanguage else null
+    }
+}
+
+internal fun tinyAsrPackMatchesQuery(group: TinyAsrPackGroup, query: String, displayName: (String) -> String): Boolean {
+    val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (terms.isEmpty()) return true
+    val haystack = buildString {
+        append(group.packId)
+        for (language in group.languages) {
+            append(' ').append(language.sourceLanguage)
+            append(' ').append(language.modelLanguage)
+            append(' ').append(displayName(language.sourceLanguage))
+        }
+    }.lowercase()
+    return terms.all { haystack.contains(it) }
+}
+
+internal enum class TinyAsrLanguageAction { SELECT, OPEN_MODELS }
+
+/** A missing or downloading Language Pack is managed in the model manager dialog. */
 internal fun tinyAsrLanguageAction(pack: TinyAsrPack?): TinyAsrLanguageAction =
-    if (pack?.notInstalled == true) TinyAsrLanguageAction.OPEN_SETTINGS
+    if (pack != null && !pack.installed) TinyAsrLanguageAction.OPEN_MODELS
     else TinyAsrLanguageAction.SELECT
 
 internal enum class TinyAsrErrorKind { CHECKSUM, BUSY, UNSUPPORTED, GENERIC }

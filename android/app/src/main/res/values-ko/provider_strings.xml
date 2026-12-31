@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">소스 언어가 설정되었습니다.</string>
     <string name="speech_tinyasr_recognition_failed">TinyAsr 인식에 실패했습니다. 자막을 다시 시작하고 재시도하세요.</string>
     <string name="speech_tinyasr_resources_help">TinyAsr 언어 팩이 지원하는 소스 언어를 선택하세요.</string>
+    <string name="speech_tinyasr_manage_models">모델 관리</string>
+    <string name="speech_tinyasr_models_title">TinyAsr 모델</string>
+    <string name="speech_tinyasr_search_languages">언어 검색</string>
+    <string name="speech_tinyasr_no_matching_languages">일치하는 언어가 없습니다</string>
 </resources>

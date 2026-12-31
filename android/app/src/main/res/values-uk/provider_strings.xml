@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Мову джерела задано.</string>
     <string name="speech_tinyasr_recognition_failed">Помилка розпізнавання TinyAsr. Перезапустіть субтитри та спробуйте ще раз.</string>
     <string name="speech_tinyasr_resources_help">Виберіть мову джерела, яку покриває мовний пакет TinyAsr.</string>
+    <string name="speech_tinyasr_manage_models">Керування моделями</string>
+    <string name="speech_tinyasr_models_title">Моделі TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">Пошук мов</string>
+    <string name="speech_tinyasr_no_matching_languages">Немає відповідних мов</string>
 </resources>

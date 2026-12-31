@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Bahasa sumber ditetapkan.</string>
     <string name="speech_tinyasr_recognition_failed">Pengenalan TinyAsr gagal. Mulai ulang takarir dan coba lagi.</string>
     <string name="speech_tinyasr_resources_help">Pilih bahasa sumber yang dicakup paket bahasa TinyAsr.</string>
+    <string name="speech_tinyasr_manage_models">Kelola model</string>
+    <string name="speech_tinyasr_models_title">Model TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">Cari bahasa</string>
+    <string name="speech_tinyasr_no_matching_languages">Tidak ada bahasa yang cocok</string>
 </resources>

@@ -3683,6 +3683,122 @@
         "uk": "Виберіть мову джерела, яку покриває мовний пакет TinyAsr.",
         "ar": "اختر لغة مصدر تغطيها حزمة لغة TinyAsr."
       }
+    },
+    "speechTinyAsrManageModels": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_manage_models",
+      "desktopSetting": "tinyAsrManageModels",
+      "translations": {
+        "en": "Manage models",
+        "zh": "模型管理",
+        "zh-TW": "模型管理",
+        "ja": "モデル管理",
+        "de": "Modelle verwalten",
+        "ko": "모델 관리",
+        "fr": "Gérer les modèles",
+        "th": "จัดการโมเดล",
+        "ru": "Управление моделями",
+        "es": "Gestionar modelos",
+        "pt-BR": "Gerenciar modelos",
+        "it": "Gestisci modelli",
+        "vi": "Quản lý mô hình",
+        "id": "Kelola model",
+        "tr": "Modelleri yönet",
+        "pl": "Zarządzaj modelami",
+        "nl": "Modellen beheren",
+        "uk": "Керування моделями",
+        "ar": "إدارة النماذج"
+      }
+    },
+    "speechTinyAsrModelsTitle": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_models_title",
+      "desktopSetting": "tinyAsrModelsTitle",
+      "translations": {
+        "en": "TinyAsr models",
+        "zh": "TinyAsr 模型管理",
+        "zh-TW": "TinyAsr 模型管理",
+        "ja": "TinyAsr モデル",
+        "de": "TinyAsr-Modelle",
+        "ko": "TinyAsr 모델",
+        "fr": "Modèles TinyAsr",
+        "th": "โมเดล TinyAsr",
+        "ru": "Модели TinyAsr",
+        "es": "Modelos de TinyAsr",
+        "pt-BR": "Modelos do TinyAsr",
+        "it": "Modelli TinyAsr",
+        "vi": "Mô hình TinyAsr",
+        "id": "Model TinyAsr",
+        "tr": "TinyAsr modelleri",
+        "pl": "Modele TinyAsr",
+        "nl": "TinyAsr-modellen",
+        "uk": "Моделі TinyAsr",
+        "ar": "نماذج TinyAsr"
+      }
+    },
+    "speechTinyAsrSearchLanguages": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_search_languages",
+      "desktopSetting": "tinyAsrSearchLanguages",
+      "translations": {
+        "en": "Search languages",
+        "zh": "搜索语种",
+        "zh-TW": "搜尋語種",
+        "ja": "言語を検索",
+        "de": "Sprachen suchen",
+        "ko": "언어 검색",
+        "fr": "Rechercher une langue",
+        "th": "ค้นหาภาษา",
+        "ru": "Поиск языков",
+        "es": "Buscar idiomas",
+        "pt-BR": "Pesquisar idiomas",
+        "it": "Cerca lingue",
+        "vi": "Tìm ngôn ngữ",
+        "id": "Cari bahasa",
+        "tr": "Dil ara",
+        "pl": "Szukaj języków",
+        "nl": "Talen zoeken",
+        "uk": "Пошук мов",
+        "ar": "البحث عن اللغات"
+      }
+    },
+    "speechTinyAsrNoMatchingLanguages": {
+      "scope": [
+        "desktop",
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_no_matching_languages",
+      "desktopSetting": "tinyAsrNoMatchingLanguages",
+      "translations": {
+        "en": "No matching languages",
+        "zh": "没有匹配的语种",
+        "zh-TW": "沒有符合的語種",
+        "ja": "一致する言語がありません",
+        "de": "Keine passenden Sprachen",
+        "ko": "일치하는 언어가 없습니다",
+        "fr": "Aucune langue correspondante",
+        "th": "ไม่พบภาษาที่ตรงกัน",
+        "ru": "Подходящие языки не найдены",
+        "es": "No hay idiomas coincidentes",
+        "pt-BR": "Nenhum idioma correspondente",
+        "it": "Nessuna lingua corrispondente",
+        "vi": "Không có ngôn ngữ phù hợp",
+        "id": "Tidak ada bahasa yang cocok",
+        "tr": "Eşleşen dil yok",
+        "pl": "Brak pasujących języków",
+        "nl": "Geen overeenkomende talen",
+        "uk": "Немає відповідних мов",
+        "ar": "لا توجد لغات مطابقة"
+      }
     }
   },
   "compatiblePresets": [

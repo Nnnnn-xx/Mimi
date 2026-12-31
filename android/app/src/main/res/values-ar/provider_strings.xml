@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">تم تعيين لغة المصدر.</string>
     <string name="speech_tinyasr_recognition_failed">فشل التعرّف باستخدام TinyAsr. أعد تشغيل الترجمة النصية وحاول مرة أخرى.</string>
     <string name="speech_tinyasr_resources_help">اختر لغة مصدر تغطيها حزمة لغة TinyAsr.</string>
+    <string name="speech_tinyasr_manage_models">إدارة النماذج</string>
+    <string name="speech_tinyasr_models_title">نماذج TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">البحث عن اللغات</string>
+    <string name="speech_tinyasr_no_matching_languages">لا توجد لغات مطابقة</string>
 </resources>

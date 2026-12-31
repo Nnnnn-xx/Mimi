@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "TinyAsr 설정 열기",
   "speechTinyAsrLanguageSelected": "소스 언어가 설정되었습니다.",
   "speechTinyAsrRecognitionFailed": "TinyAsr 인식에 실패했습니다. 자막을 다시 시작하고 재시도하세요.",
-  "speechTinyAsrResourcesHelp": "TinyAsr 언어 팩이 지원하는 소스 언어를 선택하세요."
+  "speechTinyAsrResourcesHelp": "TinyAsr 언어 팩이 지원하는 소스 언어를 선택하세요.",
+  "speechTinyAsrManageModels": "모델 관리",
+  "speechTinyAsrModelsTitle": "TinyAsr 모델",
+  "speechTinyAsrSearchLanguages": "언어 검색",
+  "speechTinyAsrNoMatchingLanguages": "일치하는 언어가 없습니다"
 } as const;

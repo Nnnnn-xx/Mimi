@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "เปิดการตั้งค่า TinyAsr",
   "speechTinyAsrLanguageSelected": "ตั้งค่าภาษาต้นทางแล้ว",
   "speechTinyAsrRecognitionFailed": "การรู้จำ TinyAsr ล้มเหลว เริ่มคำบรรยายใหม่แล้วลองอีกครั้ง",
-  "speechTinyAsrResourcesHelp": "เลือกภาษาต้นทางที่ชุดภาษา TinyAsr รองรับ"
+  "speechTinyAsrResourcesHelp": "เลือกภาษาต้นทางที่ชุดภาษา TinyAsr รองรับ",
+  "speechTinyAsrManageModels": "จัดการโมเดล",
+  "speechTinyAsrModelsTitle": "โมเดล TinyAsr",
+  "speechTinyAsrSearchLanguages": "ค้นหาภาษา",
+  "speechTinyAsrNoMatchingLanguages": "ไม่พบภาษาที่ตรงกัน"
 } as const;

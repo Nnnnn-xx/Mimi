@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Kaynak dil ayarlandı.</string>
     <string name="speech_tinyasr_recognition_failed">TinyAsr tanıma başarısız. Altyazıları yeniden başlatıp tekrar deneyin.</string>
     <string name="speech_tinyasr_resources_help">TinyAsr dil paketi tarafından kapsanan bir kaynak dil seçin.</string>
+    <string name="speech_tinyasr_manage_models">Modelleri yönet</string>
+    <string name="speech_tinyasr_models_title">TinyAsr modelleri</string>
+    <string name="speech_tinyasr_search_languages">Dil ara</string>
+    <string name="speech_tinyasr_no_matching_languages">Eşleşen dil yok</string>
 </resources>

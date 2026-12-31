@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Idioma de origem definido.</string>
     <string name="speech_tinyasr_recognition_failed">Falha no reconhecimento do TinyAsr. Reinicie as legendas e tente novamente.</string>
     <string name="speech_tinyasr_resources_help">Escolha um idioma de origem coberto por um pacote de idioma do TinyAsr.</string>
+    <string name="speech_tinyasr_manage_models">Gerenciar modelos</string>
+    <string name="speech_tinyasr_models_title">Modelos do TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">Pesquisar idiomas</string>
+    <string name="speech_tinyasr_no_matching_languages">Nenhum idioma correspondente</string>
 </resources>

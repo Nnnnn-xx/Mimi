@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "TinyAsr ayarlarını aç",
   "speechTinyAsrLanguageSelected": "Kaynak dil ayarlandı.",
   "speechTinyAsrRecognitionFailed": "TinyAsr tanıma başarısız. Altyazıları yeniden başlatıp tekrar deneyin.",
-  "speechTinyAsrResourcesHelp": "TinyAsr dil paketi tarafından kapsanan bir kaynak dil seçin."
+  "speechTinyAsrResourcesHelp": "TinyAsr dil paketi tarafından kapsanan bir kaynak dil seçin.",
+  "speechTinyAsrManageModels": "Modelleri yönet",
+  "speechTinyAsrModelsTitle": "TinyAsr modelleri",
+  "speechTinyAsrSearchLanguages": "Dil ara",
+  "speechTinyAsrNoMatchingLanguages": "Eşleşen dil yok"
 } as const;

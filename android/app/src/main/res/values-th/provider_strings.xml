@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">ตั้งค่าภาษาต้นทางแล้ว</string>
     <string name="speech_tinyasr_recognition_failed">การรู้จำ TinyAsr ล้มเหลว เริ่มคำบรรยายใหม่แล้วลองอีกครั้ง</string>
     <string name="speech_tinyasr_resources_help">เลือกภาษาต้นทางที่ชุดภาษา TinyAsr รองรับ</string>
+    <string name="speech_tinyasr_manage_models">จัดการโมเดล</string>
+    <string name="speech_tinyasr_models_title">โมเดล TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">ค้นหาภาษา</string>
+    <string name="speech_tinyasr_no_matching_languages">ไม่พบภาษาที่ตรงกัน</string>
 </resources>

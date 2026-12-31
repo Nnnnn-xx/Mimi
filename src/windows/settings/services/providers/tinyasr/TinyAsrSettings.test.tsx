@@ -63,13 +63,22 @@ async function render(overrides: Partial<typeof props> = {}) {
   props = { ...props, ...overrides };
   await act(async () => root.render(<><TinyAsrSettings {...props} /><SettingsToastRegion /></>));
 }
+function buttonByText(text: string, scope: ParentNode = document): HTMLButtonElement | undefined {
+  return [...scope.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === text);
+}
 async function choose(source: SourceLanguage) {
   await act(async () => host.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   const choice = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.startsWith(SOURCE_LANGUAGE_DISPLAY_NAMES[source]))!;
   await act(async () => choice.click());
 }
+function dialog(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="dialog"]');
+}
+async function openManager() {
+  await act(async () => buttonByText(I18N.settings.tinyAsrManageModels, host)!.click());
+}
 
-it("shows the selected language's pack name, size and not-installed status with an explicit download action", async () => {
+it("shows the selected language's pack summary with a model management entry instead of inline actions", async () => {
   await render();
   const section = host.querySelector<HTMLElement>("#tinyasr-resources")!;
   expect(section.querySelectorAll('[role="combobox"]')).toHaveLength(1);
@@ -79,13 +88,65 @@ it("shows the selected language's pack name, size and not-installed status with 
   expect(status.textContent).toContain("en-es-it-pt");
   expect(status.textContent).toContain("32.6 MB");
   expect(status.textContent).toContain(I18N.settings.tinyAsrPackNotInstalled);
+  expect(buttonByText(I18N.settings.tinyAsrManageModels, section)).not.toBeUndefined();
+  expect(buttonByText(I18N.settings.tinyAsrDownload, section)).toBeUndefined();
   expect(host.querySelector('[data-testid="translation-editor"]')).not.toBeNull();
-  expect([...host.querySelectorAll("button")].some(button => button.textContent === I18N.settings.tinyAsrDownload)).toBe(true);
+  expect(dialog()).toBeNull();
   expect(prepareTinyAsrPack).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
 });
 
-it("limits the source picker to mapped TinyAsr languages and saves an explicit idle choice", async () => {
+it("opens the model manager dialog, lists packs grouped by language, and searches by language", async () => {
+  await render();
+  await openManager();
+  const modal = dialog()!;
+  expect(modal).not.toBeNull();
+  expect(modal.textContent).toContain(I18N.settings.tinyAsrModelsTitle);
+  const rows = [...modal.querySelectorAll<HTMLElement>("[data-pack-id]")];
+  expect(rows.map(row => row.getAttribute("data-pack-id"))).toEqual(["zh", "en-es-it-pt"]);
+  const english = rows[1];
+  expect(english.textContent).toContain(SOURCE_LANGUAGE_DISPLAY_NAMES.en);
+  expect(english.textContent).not.toContain(`${SOURCE_LANGUAGE_DISPLAY_NAMES.en} · ${SOURCE_LANGUAGE_DISPLAY_NAMES["en-GB"]}`);
+  expect(english.textContent).toContain("32.6 MB");
+  expect(english.textContent).toContain(I18N.settings.tinyAsrPackNotInstalled);
+  const search = modal.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(search, SOURCE_LANGUAGE_DISPLAY_NAMES.zh);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect([...modal.querySelectorAll<HTMLElement>("[data-pack-id]")].map(row => row.getAttribute("data-pack-id"))).toEqual(["zh"]);
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(search, "no-such-language");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(modal.querySelectorAll("[data-pack-id]")).toHaveLength(0);
+  expect(modal.textContent).toContain(I18N.settings.tinyAsrNoMatchingLanguages);
+});
+
+it("opens the model manager when a language without an installed pack is selected", async () => {
+  await render();
+  await choose("zh");
+  expect(switchSource).toHaveBeenCalledExactlyOnceWith("zh");
+  const modal = dialog()!;
+  expect(modal).not.toBeNull();
+  expect(modal.querySelector(".is-current")?.getAttribute("data-pack-id")).toBe("zh");
+});
+
+it("does not open the model manager when selecting a language whose pack is installed", async () => {
+  const installed: TinyAsrSupport = {
+    ...support,
+    languages: support.languages.map(language => language.sourceLanguage === "zh"
+      ? { ...language, status: "installed", installed: true } : language),
+  };
+  await render({ support: installed });
+  await choose("zh");
+  expect(switchSource).toHaveBeenCalledExactlyOnceWith("zh");
+  expect(dialog()).toBeNull();
+});
+
+it("limits the source picker to mapped TinyAsr languages", async () => {
   await render();
   await act(async () => host.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(option => option.textContent);
@@ -95,10 +156,6 @@ it("limits the source picker to mapped TinyAsr languages and saves an explicit i
     `${SOURCE_LANGUAGE_DISPLAY_NAMES["en-GB"]} · ${I18N.settings.tinyAsrPackNotInstalled}`,
   ]);
   expect(options.join(" ")).not.toContain("Auto");
-  const zh = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.startsWith(SOURCE_LANGUAGE_DISPLAY_NAMES.zh))!;
-  await act(async () => zh.click());
-  expect(switchSource).toHaveBeenCalledExactlyOnceWith("zh");
-  expect(host.textContent).toContain(I18N.settings.tinyAsrLanguageSelected);
 });
 
 it("selects an inactive TinyAsr profile's source language through profile selection", async () => {
@@ -109,7 +166,7 @@ it("selects an inactive TinyAsr profile's source language through profile select
   expect(switchSource).not.toHaveBeenCalled();
 });
 
-it("downloads, cancels and deletes a pack through explicit actions", async () => {
+it("downloads, cancels and deletes a pack from the model manager", async () => {
   const downloading: TinyAsrSupport = {
     ...support,
     revision: 2,
@@ -127,40 +184,45 @@ it("downloads, cancels and deletes a pack through explicit actions", async () =>
   const notInstalled: TinyAsrSupport = { ...support, revision: 4 };
   vi.mocked(prepareTinyAsrPack).mockResolvedValue(downloading);
   await render();
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.tinyAsrDownload)!.click());
+  await openManager();
+  const englishRow = dialog()!.querySelector<HTMLElement>('[data-pack-id="en-es-it-pt"]')!;
+  await act(async () => buttonByText(I18N.settings.tinyAsrDownload, englishRow)!.click());
   expect(prepareTinyAsrPack).toHaveBeenCalledExactlyOnceWith("en");
   expect(props.onPrepared).toHaveBeenCalledExactlyOnceWith(downloading);
 
   await render({ support: downloading });
-  const progress = host.querySelector<HTMLProgressElement>(".tinyasr-progress progress")!;
+  const progress = dialog()!.querySelector<HTMLProgressElement>(".tinyasr-progress progress")!;
   expect(progress.value).toBe(500);
   expect(progress.max).toBe(1000);
-  expect(host.querySelector(".tinyasr-progress")!.textContent).toContain("50%");
-  expect([...host.querySelectorAll("button")].some(button => button.textContent === I18N.settings.tinyAsrDownload)).toBe(false);
+  expect(dialog()!.querySelector(".tinyasr-progress")!.textContent).toContain("50%");
+  const downloadingRow = dialog()!.querySelector<HTMLElement>('[data-pack-id="en-es-it-pt"]')!;
+  expect(buttonByText(I18N.settings.tinyAsrDownload, downloadingRow)).toBeUndefined();
   vi.mocked(cancelTinyAsrPackDownload).mockResolvedValue(notInstalled);
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.historyCancel)!.click());
+  await act(async () => buttonByText(I18N.settings.historyCancel, dialog()!)!.click());
   expect(cancelTinyAsrPackDownload).toHaveBeenCalledExactlyOnceWith("en-es-it-pt");
   expect(props.onPrepared).toHaveBeenLastCalledWith(notInstalled);
 
   await render({ support: installed });
-  expect(host.textContent).toContain(I18N.settings.tinyAsrDownloadedFrom);
-  expect(host.textContent).toContain("huggingface.co");
-  expect(host.querySelector("progress")).toBeNull();
+  expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrDownloadedFrom);
+  expect(dialog()!.textContent).toContain("huggingface.co");
+  expect(dialog()!.querySelector("progress")).toBeNull();
   vi.mocked(deleteTinyAsrPack).mockResolvedValue(notInstalled);
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.profileActionDelete)!.click());
+  await act(async () => buttonByText(I18N.settings.profileActionDelete, dialog()!)!.click());
   expect(deleteTinyAsrPack).toHaveBeenCalledExactlyOnceWith("en-es-it-pt");
   expect(props.onPrepared).toHaveBeenLastCalledWith(notInstalled);
 });
 
-it("shows download and delete errors from explicit pack actions", async () => {
+it("shows download and delete errors from model manager actions", async () => {
   vi.mocked(prepareTinyAsrPack).mockRejectedValueOnce(new Error("tinyasr_pack_checksum_mismatch"));
   await render();
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.tinyAsrDownload)!.click());
-  expect(host.textContent).toContain(I18N.settings.tinyAsrChecksumFailed);
+  await openManager();
+  const englishRow = dialog()!.querySelector<HTMLElement>('[data-pack-id="en-es-it-pt"]')!;
+  await act(async () => buttonByText(I18N.settings.tinyAsrDownload, englishRow)!.click());
+  expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrChecksumFailed);
 
   vi.mocked(prepareTinyAsrPack).mockRejectedValueOnce(new Error("tinyasr_pack_download_busy"));
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.tinyAsrDownload)!.click());
-  expect(host.textContent).toContain(I18N.settings.tinyAsrDownloadBusy);
+  await act(async () => buttonByText(I18N.settings.tinyAsrDownload, englishRow)!.click());
+  expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrDownloadBusy);
 
   const installed: TinyAsrSupport = {
     ...support,
@@ -170,16 +232,26 @@ it("shows download and delete errors from explicit pack actions", async () => {
   };
   vi.mocked(deleteTinyAsrPack).mockRejectedValueOnce(new Error("tinyasr_pack_delete_failed"));
   await render({ support: installed });
-  await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.profileActionDelete)!.click());
-  expect(host.textContent).toContain(I18N.settings.tinyAsrDeleteFailed);
+  await act(async () => buttonByText(I18N.settings.profileActionDelete, dialog()!)!.click());
+  expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrDeleteFailed);
+});
+
+it("closes the model manager with Escape and restores focus", async () => {
+  await render();
+  const manage = buttonByText(I18N.settings.tinyAsrManageModels, host)!;
+  manage.focus();
+  await act(async () => manage.click());
+  expect(dialog()).not.toBeNull();
+  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(dialog()).toBeNull();
+  expect(document.activeElement).toBe(manage);
 });
 
 it("shows the no-mapping state without targeting another language's pack", async () => {
   await render({ settings: { ...settings(), sourceLanguage: "auto" } });
   expect(host.textContent).toContain(I18N.settings.tinyAsrLanguageUnsupported);
   expect(host.querySelector(".tinyasr-resource-status")).toBeNull();
-  expect(host.querySelector(".tinyasr-pack-actions")).toBeNull();
-  expect([...host.querySelectorAll("button")].some(button => button.textContent === I18N.settings.tinyAsrDownload)).toBe(false);
+  expect(buttonByText(I18N.settings.tinyAsrManageModels, host)).toBeUndefined();
   expect(prepareTinyAsrPack).not.toHaveBeenCalled();
   await choose("en");
   expect(switchSource).toHaveBeenCalledExactlyOnceWith("en");

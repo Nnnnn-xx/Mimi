@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "Buka pengaturan TinyAsr",
   "speechTinyAsrLanguageSelected": "Bahasa sumber ditetapkan.",
   "speechTinyAsrRecognitionFailed": "Pengenalan TinyAsr gagal. Mulai ulang takarir dan coba lagi.",
-  "speechTinyAsrResourcesHelp": "Pilih bahasa sumber yang dicakup paket bahasa TinyAsr."
+  "speechTinyAsrResourcesHelp": "Pilih bahasa sumber yang dicakup paket bahasa TinyAsr.",
+  "speechTinyAsrManageModels": "Kelola model",
+  "speechTinyAsrModelsTitle": "Model TinyAsr",
+  "speechTinyAsrSearchLanguages": "Cari bahasa",
+  "speechTinyAsrNoMatchingLanguages": "Tidak ada bahasa yang cocok"
 } as const;

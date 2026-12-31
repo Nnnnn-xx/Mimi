@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Ustawiono język źródłowy.</string>
     <string name="speech_tinyasr_recognition_failed">Rozpoznawanie TinyAsr nie powiodło się. Uruchom ponownie napisy i spróbuj ponownie.</string>
     <string name="speech_tinyasr_resources_help">Wybierz język źródłowy obsługiwany przez pakiet językowy TinyAsr.</string>
+    <string name="speech_tinyasr_manage_models">Zarządzaj modelami</string>
+    <string name="speech_tinyasr_models_title">Modele TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">Szukaj języków</string>
+    <string name="speech_tinyasr_no_matching_languages">Brak pasujących języków</string>
 </resources>

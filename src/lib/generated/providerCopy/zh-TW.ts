@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "開啟 TinyAsr 設定",
   "speechTinyAsrLanguageSelected": "已設定來源語言。",
   "speechTinyAsrRecognitionFailed": "TinyAsr 辨識失敗。請重新開始字幕後重試。",
-  "speechTinyAsrResourcesHelp": "選擇由 TinyAsr 語言包涵蓋的來源語言。"
+  "speechTinyAsrResourcesHelp": "選擇由 TinyAsr 語言包涵蓋的來源語言。",
+  "speechTinyAsrManageModels": "模型管理",
+  "speechTinyAsrModelsTitle": "TinyAsr 模型管理",
+  "speechTinyAsrSearchLanguages": "搜尋語種",
+  "speechTinyAsrNoMatchingLanguages": "沒有符合的語種"
 } as const;

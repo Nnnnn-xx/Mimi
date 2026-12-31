@@ -97,17 +97,32 @@ class TinyAsrPacksTest {
         assertFalse(installedView.notInstalled)
     }
 
-    @Test fun languagePickerMarksMissingPacksAndDirectsToSettingsWithoutAutomaticDownload() {
+    @Test fun languagePickerMarksMissingPacksAndDirectsToModelsWithoutAutomaticDownload() {
         val missing = parseTinyAsrSupport(support(language("en", "en-es-it-pt", "not_installed")))
             .forSource("en")!!
-        assertEquals(TinyAsrLanguageAction.OPEN_SETTINGS, tinyAsrLanguageAction(missing))
+        assertEquals(TinyAsrLanguageAction.OPEN_MODELS, tinyAsrLanguageAction(missing))
         val downloading = parseTinyAsrSupport(support(language("en", "en-es-it-pt", "downloading")))
             .forSource("en")!!
-        assertEquals(TinyAsrLanguageAction.SELECT, tinyAsrLanguageAction(downloading))
+        assertEquals(TinyAsrLanguageAction.OPEN_MODELS, tinyAsrLanguageAction(downloading))
         val installed = parseTinyAsrSupport(support(language("en", "en-es-it-pt", "installed")))
             .forSource("en")!!
         assertEquals(TinyAsrLanguageAction.SELECT, tinyAsrLanguageAction(installed))
         assertEquals(TinyAsrLanguageAction.SELECT, tinyAsrLanguageAction(null))
+    }
+
+    @Test fun packsGroupByPackIdAndSearchMatchesLanguages() {
+        val chinese = parseTinyAsrSupport(support(language("zh", "zh", "not_installed"))).languages.first()
+        val english = parseTinyAsrSupport(support(language("en", "en-es-it-pt", "downloading"))).languages.first()
+        val british = english.copy(sourceLanguage = "en-GB", modelLanguage = "en")
+        val spanish = english.copy(sourceLanguage = "es", modelLanguage = "es")
+        val groups = groupTinyAsrPacks(listOf(chinese, english, british, spanish))
+        assertEquals(listOf("zh", "en-es-it-pt"), groups.map { it.packId })
+        val multi = groups[1]
+        assertEquals(listOf("en", "es"), tinyAsrPackDisplayCodes(multi))
+        assertTrue(tinyAsrPackMatchesQuery(multi, "", { it }))
+        assertTrue(tinyAsrPackMatchesQuery(multi, "spanish", { if (it == "es") "Spanish" else "English" }))
+        assertTrue(tinyAsrPackMatchesQuery(multi, "en-es-it-pt", { it }))
+        assertFalse(tinyAsrPackMatchesQuery(multi, "japanese", { it }))
     }
 
     @Test fun detachingTheSettingsViewNeverCancelsTheNativeDownload() {

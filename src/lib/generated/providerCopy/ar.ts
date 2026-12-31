@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "افتح إعدادات TinyAsr",
   "speechTinyAsrLanguageSelected": "تم تعيين لغة المصدر.",
   "speechTinyAsrRecognitionFailed": "فشل التعرّف باستخدام TinyAsr. أعد تشغيل الترجمة النصية وحاول مرة أخرى.",
-  "speechTinyAsrResourcesHelp": "اختر لغة مصدر تغطيها حزمة لغة TinyAsr."
+  "speechTinyAsrResourcesHelp": "اختر لغة مصدر تغطيها حزمة لغة TinyAsr.",
+  "speechTinyAsrManageModels": "إدارة النماذج",
+  "speechTinyAsrModelsTitle": "نماذج TinyAsr",
+  "speechTinyAsrSearchLanguages": "البحث عن اللغات",
+  "speechTinyAsrNoMatchingLanguages": "لا توجد لغات مطابقة"
 } as const;

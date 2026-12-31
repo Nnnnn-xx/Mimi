@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "Відкрити налаштування TinyAsr",
   "speechTinyAsrLanguageSelected": "Мову джерела задано.",
   "speechTinyAsrRecognitionFailed": "Помилка розпізнавання TinyAsr. Перезапустіть субтитри та спробуйте ще раз.",
-  "speechTinyAsrResourcesHelp": "Виберіть мову джерела, яку покриває мовний пакет TinyAsr."
+  "speechTinyAsrResourcesHelp": "Виберіть мову джерела, яку покриває мовний пакет TinyAsr.",
+  "speechTinyAsrManageModels": "Керування моделями",
+  "speechTinyAsrModelsTitle": "Моделі TinyAsr",
+  "speechTinyAsrSearchLanguages": "Пошук мов",
+  "speechTinyAsrNoMatchingLanguages": "Немає відповідних мов"
 } as const;

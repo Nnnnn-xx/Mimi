@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">已设置源语言。</string>
     <string name="speech_tinyasr_recognition_failed">TinyAsr 识别失败。请重新开始字幕后重试。</string>
     <string name="speech_tinyasr_resources_help">选择由 TinyAsr 语言包覆盖的源语言。</string>
+    <string name="speech_tinyasr_manage_models">模型管理</string>
+    <string name="speech_tinyasr_models_title">TinyAsr 模型管理</string>
+    <string name="speech_tinyasr_search_languages">搜索语种</string>
+    <string name="speech_tinyasr_no_matching_languages">没有匹配的语种</string>
 </resources>

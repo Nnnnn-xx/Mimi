@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Đã đặt ngôn ngữ nguồn.</string>
     <string name="speech_tinyasr_recognition_failed">Nhận dạng TinyAsr thất bại. Khởi động lại phụ đề và thử lại.</string>
     <string name="speech_tinyasr_resources_help">Chọn ngôn ngữ nguồn được gói ngôn ngữ TinyAsr hỗ trợ.</string>
+    <string name="speech_tinyasr_manage_models">Quản lý mô hình</string>
+    <string name="speech_tinyasr_models_title">Mô hình TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">Tìm ngôn ngữ</string>
+    <string name="speech_tinyasr_no_matching_languages">Không có ngôn ngữ phù hợp</string>
 </resources>

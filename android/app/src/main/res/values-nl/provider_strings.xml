@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Brontaal ingesteld.</string>
     <string name="speech_tinyasr_recognition_failed">TinyAsr-herkenning mislukt. Start ondertitels opnieuw en probeer het nog eens.</string>
     <string name="speech_tinyasr_resources_help">Kies een brontaal die door een TinyAsr-taalpakket wordt ondersteund.</string>
+    <string name="speech_tinyasr_manage_models">Modellen beheren</string>
+    <string name="speech_tinyasr_models_title">TinyAsr-modellen</string>
+    <string name="speech_tinyasr_search_languages">Talen zoeken</string>
+    <string name="speech_tinyasr_no_matching_languages">Geen overeenkomende talen</string>
 </resources>

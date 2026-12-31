@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Quellsprache festgelegt.</string>
     <string name="speech_tinyasr_recognition_failed">TinyAsr-Erkennung fehlgeschlagen. Untertitel neu starten und erneut versuchen.</string>
     <string name="speech_tinyasr_resources_help">Wählen Sie eine Quellsprache, die von einem TinyAsr-Sprachpaket abgedeckt ist.</string>
+    <string name="speech_tinyasr_manage_models">Modelle verwalten</string>
+    <string name="speech_tinyasr_models_title">TinyAsr-Modelle</string>
+    <string name="speech_tinyasr_search_languages">Sprachen suchen</string>
+    <string name="speech_tinyasr_no_matching_languages">Keine passenden Sprachen</string>
 </resources>

@@ -101,5 +101,9 @@ export const PROVIDER_COPY = {
   "speechTinyAsrOpenResources": "TinyAsr-instellingen openen",
   "speechTinyAsrLanguageSelected": "Brontaal ingesteld.",
   "speechTinyAsrRecognitionFailed": "TinyAsr-herkenning mislukt. Start ondertitels opnieuw en probeer het nog eens.",
-  "speechTinyAsrResourcesHelp": "Kies een brontaal die door een TinyAsr-taalpakket wordt ondersteund."
+  "speechTinyAsrResourcesHelp": "Kies een brontaal die door een TinyAsr-taalpakket wordt ondersteund.",
+  "speechTinyAsrManageModels": "Modellen beheren",
+  "speechTinyAsrModelsTitle": "TinyAsr-modellen",
+  "speechTinyAsrSearchLanguages": "Talen zoeken",
+  "speechTinyAsrNoMatchingLanguages": "Geen overeenkomende talen"
 } as const;

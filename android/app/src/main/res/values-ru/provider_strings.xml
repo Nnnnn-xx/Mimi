@@ -123,4 +123,8 @@
     <string name="speech_tinyasr_language_selected">Исходный язык задан.</string>
     <string name="speech_tinyasr_recognition_failed">Ошибка распознавания TinyAsr. Перезапустите субтитры и повторите попытку.</string>
     <string name="speech_tinyasr_resources_help">Выберите исходный язык, покрываемый языковым пакетом TinyAsr.</string>
+    <string name="speech_tinyasr_manage_models">Управление моделями</string>
+    <string name="speech_tinyasr_models_title">Модели TinyAsr</string>
+    <string name="speech_tinyasr_search_languages">Поиск языков</string>
+    <string name="speech_tinyasr_no_matching_languages">Подходящие языки не найдены</string>
 </resources>
