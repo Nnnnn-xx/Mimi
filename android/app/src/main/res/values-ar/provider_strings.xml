@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">جارٍ التنزيل</string>
     <string name="speech_tinyasr_pack_installed">مثبّتة</string>
     <string name="speech_tinyasr_pack_size">الحجم</string>
+    <string name="speech_tinyasr_download">تنزيل</string>
+    <string name="speech_tinyasr_cancel_download">إلغاء</string>
+    <string name="speech_tinyasr_delete_pack">حذف</string>
+    <string name="speech_tinyasr_host">تم التنزيل من %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s من %3$s</string>
+    <string name="speech_tinyasr_download_failed">فشل التنزيل. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="speech_tinyasr_checksum_failed">الملف الذي تم تنزيله تالف. حاول مرة أخرى.</string>
+    <string name="speech_tinyasr_busy">يتم تنزيل حزمة لغة أخرى. انتظر حتى ينتهي التنزيل.</string>
     <string name="speech_tinyasr_loading">جارٍ فحص حزم اللغة…</string>
     <string name="speech_tinyasr_load_failed">تعذّر فحص حزم اللغة. حاول مرة أخرى.</string>
     <string name="speech_tinyasr_unavailable">TinyAsr غير متاح على هذا الجهاز.</string>

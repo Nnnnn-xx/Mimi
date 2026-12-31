@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">กำลังดาวน์โหลด</string>
     <string name="speech_tinyasr_pack_installed">ติดตั้งแล้ว</string>
     <string name="speech_tinyasr_pack_size">ขนาด</string>
+    <string name="speech_tinyasr_download">ดาวน์โหลด</string>
+    <string name="speech_tinyasr_cancel_download">ยกเลิก</string>
+    <string name="speech_tinyasr_delete_pack">ลบ</string>
+    <string name="speech_tinyasr_host">ดาวน์โหลดจาก %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s จาก %3$s</string>
+    <string name="speech_tinyasr_download_failed">ดาวน์โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="speech_tinyasr_checksum_failed">ไฟล์ที่ดาวน์โหลดเสียหาย ลองอีกครั้ง</string>
+    <string name="speech_tinyasr_busy">กำลังดาวน์โหลดชุดภาษาอื่นอยู่ กรุณารอให้เสร็จ</string>
     <string name="speech_tinyasr_loading">กำลังตรวจสอบชุดภาษา…</string>
     <string name="speech_tinyasr_load_failed">ไม่สามารถตรวจสอบชุดภาษาได้ โปรดลองอีกครั้ง</string>
     <string name="speech_tinyasr_unavailable">TinyAsr ไม่พร้อมใช้งานบนอุปกรณ์นี้</string>

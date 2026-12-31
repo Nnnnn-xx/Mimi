@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">Wird heruntergeladen</string>
     <string name="speech_tinyasr_pack_installed">Installiert</string>
     <string name="speech_tinyasr_pack_size">Größe</string>
+    <string name="speech_tinyasr_download">Herunterladen</string>
+    <string name="speech_tinyasr_cancel_download">Abbrechen</string>
+    <string name="speech_tinyasr_delete_pack">Löschen</string>
+    <string name="speech_tinyasr_host">Heruntergeladen von %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s von %3$s</string>
+    <string name="speech_tinyasr_download_failed">Download fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="speech_tinyasr_checksum_failed">Die heruntergeladene Datei war beschädigt. Versuche es erneut.</string>
+    <string name="speech_tinyasr_busy">Ein anderes Sprachpaket wird heruntergeladen. Warte, bis es fertig ist.</string>
     <string name="speech_tinyasr_loading">Sprachpakete werden geprüft…</string>
     <string name="speech_tinyasr_load_failed">Sprachpakete konnten nicht geprüft werden. Erneut versuchen.</string>
     <string name="speech_tinyasr_unavailable">TinyAsr ist auf diesem Gerät nicht verfügbar.</string>

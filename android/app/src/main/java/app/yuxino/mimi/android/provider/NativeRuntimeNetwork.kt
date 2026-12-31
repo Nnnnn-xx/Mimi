@@ -22,6 +22,16 @@ internal object NativeRuntimeNetwork {
         return JSONObject().put("proxy", proxy).put("trustRoots", trustRoots())
     }
 
+    /** Platform proxy/trust snapshot for TinyAsr pack downloads (fixed HTTPS origin). */
+    fun tinyAsrSnapshot(): JSONObject {
+        val endpoint = NativeRuntimeConfiguration.exchange(
+            JSONObject().put("operation", "tinyasr_endpoint"),
+        ).getString("endpoint")
+        val proxy = nativeProxySnapshot(JSONObject().put("mode", "system").put("url", JSONObject.NULL),
+            endpoint, ProxySelector.getDefault()) { false }
+        return JSONObject().put("proxy", proxy).put("trustRoots", trustRoots())
+    }
+
     fun speechCatalogSnapshot(endpoint: String): JSONObject {
         val url = NativeRuntimeConfiguration.exchange(JSONObject()
             .put("operation", "speech_model_catalog_endpoint").put("endpoint", endpoint)).getString("endpoint")

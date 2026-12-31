@@ -60,6 +60,7 @@ mod app_update;
 mod history;
 mod runtime;
 mod snapshot_merge;
+mod tinyasr;
 
 #[no_mangle]
 pub extern "system" fn Java_app_yuxino_mimi_android_provider_NativeRuntimeConfiguration_exchangeRaw(

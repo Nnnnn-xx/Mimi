@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">Mengunduh</string>
     <string name="speech_tinyasr_pack_installed">Terpasang</string>
     <string name="speech_tinyasr_pack_size">Ukuran</string>
+    <string name="speech_tinyasr_download">Unduh</string>
+    <string name="speech_tinyasr_cancel_download">Batal</string>
+    <string name="speech_tinyasr_delete_pack">Hapus</string>
+    <string name="speech_tinyasr_host">Diunduh dari %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s dari %3$s</string>
+    <string name="speech_tinyasr_download_failed">Gagal mengunduh. Periksa koneksi Anda dan coba lagi.</string>
+    <string name="speech_tinyasr_checksum_failed">File yang diunduh rusak. Coba lagi.</string>
+    <string name="speech_tinyasr_busy">Paket bahasa lain sedang diunduh. Tunggu hingga selesai.</string>
     <string name="speech_tinyasr_loading">Memeriksa paket bahasa…</string>
     <string name="speech_tinyasr_load_failed">Tidak dapat memeriksa paket bahasa. Coba lagi.</string>
     <string name="speech_tinyasr_unavailable">TinyAsr tidak tersedia di perangkat ini.</string>

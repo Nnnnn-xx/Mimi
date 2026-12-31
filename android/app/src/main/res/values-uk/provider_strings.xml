@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">Завантаження</string>
     <string name="speech_tinyasr_pack_installed">Встановлено</string>
     <string name="speech_tinyasr_pack_size">Розмір</string>
+    <string name="speech_tinyasr_download">Завантажити</string>
+    <string name="speech_tinyasr_cancel_download">Скасувати</string>
+    <string name="speech_tinyasr_delete_pack">Видалити</string>
+    <string name="speech_tinyasr_host">Завантажено з %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s з %3$s</string>
+    <string name="speech_tinyasr_download_failed">Не вдалося завантажити. Перевірте з’єднання та спробуйте ще раз.</string>
+    <string name="speech_tinyasr_checksum_failed">Завантажений файл пошкоджено. Спробуйте ще раз.</string>
+    <string name="speech_tinyasr_busy">Завантажується інший мовний пакет. Дочекайтеся завершення.</string>
     <string name="speech_tinyasr_loading">Перевірка мовних пакетів…</string>
     <string name="speech_tinyasr_load_failed">Не вдалося перевірити мовні пакети. Спробуйте ще раз.</string>
     <string name="speech_tinyasr_unavailable">TinyAsr недоступний на цьому пристрої.</string>

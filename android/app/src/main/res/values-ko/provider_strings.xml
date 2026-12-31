@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">다운로드 중</string>
     <string name="speech_tinyasr_pack_installed">설치됨</string>
     <string name="speech_tinyasr_pack_size">크기</string>
+    <string name="speech_tinyasr_download">다운로드</string>
+    <string name="speech_tinyasr_cancel_download">취소</string>
+    <string name="speech_tinyasr_delete_pack">삭제</string>
+    <string name="speech_tinyasr_host">다운로드 출처: %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="speech_tinyasr_download_failed">다운로드에 실패했습니다. 연결을 확인한 후 다시 시도하세요.</string>
+    <string name="speech_tinyasr_checksum_failed">다운로드한 파일이 손상되었습니다. 다시 시도하세요.</string>
+    <string name="speech_tinyasr_busy">다른 언어 팩을 다운로드 중입니다. 완료될 때까지 기다리세요.</string>
     <string name="speech_tinyasr_loading">언어 팩 확인 중…</string>
     <string name="speech_tinyasr_load_failed">언어 팩을 확인할 수 없습니다. 다시 시도하세요.</string>
     <string name="speech_tinyasr_unavailable">이 기기에서는 TinyAsr를 사용할 수 없습니다.</string>

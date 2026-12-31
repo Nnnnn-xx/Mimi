@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">İndiriliyor</string>
     <string name="speech_tinyasr_pack_installed">Yüklü</string>
     <string name="speech_tinyasr_pack_size">Boyut</string>
+    <string name="speech_tinyasr_download">İndir</string>
+    <string name="speech_tinyasr_cancel_download">İptal</string>
+    <string name="speech_tinyasr_delete_pack">Sil</string>
+    <string name="speech_tinyasr_host">%1$s kaynağından indirildi</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="speech_tinyasr_download_failed">İndirme başarısız. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="speech_tinyasr_checksum_failed">İndirilen dosya bozuktu. Tekrar deneyin.</string>
+    <string name="speech_tinyasr_busy">Başka bir dil paketi indiriliyor. Bitmesini bekleyin.</string>
     <string name="speech_tinyasr_loading">Dil paketleri denetleniyor…</string>
     <string name="speech_tinyasr_load_failed">Dil paketleri denetlenemedi. Yeniden deneyin.</string>
     <string name="speech_tinyasr_unavailable">TinyAsr bu cihazda kullanılamıyor.</string>

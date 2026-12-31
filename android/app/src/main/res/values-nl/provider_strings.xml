@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">Downloaden</string>
     <string name="speech_tinyasr_pack_installed">Geïnstalleerd</string>
     <string name="speech_tinyasr_pack_size">Grootte</string>
+    <string name="speech_tinyasr_download">Downloaden</string>
+    <string name="speech_tinyasr_cancel_download">Annuleren</string>
+    <string name="speech_tinyasr_delete_pack">Verwijderen</string>
+    <string name="speech_tinyasr_host">Gedownload van %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s van %3$s</string>
+    <string name="speech_tinyasr_download_failed">Downloaden mislukt. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="speech_tinyasr_checksum_failed">Het gedownloade bestand was beschadigd. Probeer het opnieuw.</string>
+    <string name="speech_tinyasr_busy">Een ander taalpakket wordt gedownload. Wacht tot het klaar is.</string>
     <string name="speech_tinyasr_loading">Taalpakketten controleren…</string>
     <string name="speech_tinyasr_load_failed">Kan taalpakketten niet controleren. Probeer het opnieuw.</string>
     <string name="speech_tinyasr_unavailable">TinyAsr is niet beschikbaar op dit apparaat.</string>
