@@ -93,15 +93,20 @@ def build(args):
     # Configure all four Android targets in one Cargo invocation so host proc-macros
     # compile once and Cargo schedules cross-ABI crates and ThinLTO across all CPUs.
     env = base_env.copy()
-    # Encoded flags override inherited RUSTFLAGS consistently, including
-    # arguments containing spaces in SDK paths. Do not inherit host flags.
-    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([
+    # Per-target flags override inherited RUSTFLAGS/build flags and stay free
+    # of SDK paths (those live in the linker variables). The tinyasr ARMv7
+    # kernels use NEON assembly unconditionally, so armv7 must enable NEON.
+    for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"):
+        env.pop(name, None)
+    link_flags = [
         "-C", "link-arg=-Wl,-z,max-page-size=16384",
         "-C", "link-arg=-Wl,-z,common-page-size=16384",
-    ])
+    ]
     target_args = []
     for abi in abis:
         target, clang_target = TARGETS[abi]
+        flags = link_flags + (["-C", "target-feature=+neon"] if target == "armv7-linux-androideabi" else [])
+        env[f"CARGO_TARGET_{target.upper().replace('-', '_')}_RUSTFLAGS"] = " ".join(flags)
         linker = toolchain / f"{clang_target}{config['minSdk']}-clang{suffix}"
         if not linker.is_file():
             raise ValueError(f"Pinned Android NDK linker is missing for {abi}")
