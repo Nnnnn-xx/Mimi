@@ -263,6 +263,12 @@ impl RecognitionClient {
                 crate::core::services::credentials::ProviderCredentials::TinyAsr,
             ) => Ok(Self::TinyAsr(TinyAsrClient::new(
                 configuration.source_language,
+                configuration
+                    .glossary
+                    .terms
+                    .iter()
+                    .map(|term| term.source.clone())
+                    .collect(),
             ))),
             (
                 provider,
