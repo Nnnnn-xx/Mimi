@@ -42,6 +42,20 @@ it("does not infer unavailable native speech from an aggregate state with no spe
   }
 });
 
+it("reports missing TinyAsr text credentials as credentials instead of a missing Language Pack", () => {
+  const textMissing: ServiceProfile = { ...ready, provider: "tinyAsr", credentialState: "missing",
+    speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" };
+  expect(profileSelectionState(textMissing, "zh")).toEqual({ disabled: true, description: I18N.settings.credentialMissing });
+  expect(profileSelectionState(textMissing, "original")).toEqual({ disabled: false, description: undefined });
+  const speechMissing: ServiceProfile = { ...ready, provider: "tinyAsr", credentialState: "missing", speechCredentialState: "missing" };
+  expect(profileSelectionState(speechMissing, "original")).toEqual({ disabled: true, description: I18N.settings.tinyAsrAssetsMissing });
+  const speechUnavailable: ServiceProfile = { ...ready, provider: "tinyAsr", credentialState: "unavailable", speechCredentialState: "unavailable" };
+  expect(profileSelectionState(speechUnavailable, "zh")).toEqual({ disabled: true, description: I18N.settings.tinyAsrUnavailable });
+  const appleTextMissing: ServiceProfile = { ...ready, provider: "appleSpeech", credentialState: "missing",
+    speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" };
+  expect(profileSelectionState(appleTextMissing, "zh")).toEqual({ disabled: true, description: I18N.settings.credentialMissing });
+});
+
 it("accepts a workspace or endpoint for Alibaba simultaneous translation", () => {
   const profile: ServiceProfile = { ...ready, alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "  " };
   expect(profileSelectionState(profile, "zh")).toEqual({ disabled: true, description: I18N.settings.appleSpeechNeedsSetup });

@@ -97,6 +97,47 @@ it("updates pack status and progress from live pack events", async () => {
   });
 });
 
+it("keeps newer live pack state when a stale load response resolves", async () => {
+  await render();
+  await act(async () => packListener!({
+    packId: "en-es-it-pt",
+    status: "downloading",
+    downloadedBytes: 25,
+    totalBytes: 100,
+    host: "hf-mirror.com",
+    revision: 5,
+  }));
+  expect(current.support?.revision).toBe(5);
+  vi.mocked(getTinyAsrSupport).mockResolvedValueOnce(support);
+  await act(async () => current.refresh());
+  expect(current.support?.revision).toBe(5);
+  expect(current.support?.languages[0]).toMatchObject({ status: "downloading", downloading: true, downloadedBytes: 25 });
+  expect(current.loading).toBe(false);
+  expect(current.failed).toBe(false);
+});
+
+it("ignores stale pack events with lower revisions", async () => {
+  await render();
+  await act(async () => packListener!({
+    packId: "en-es-it-pt",
+    status: "downloading",
+    downloadedBytes: 25,
+    totalBytes: 100,
+    host: "hf-mirror.com",
+    revision: 5,
+  }));
+  await act(async () => packListener!({
+    packId: "en-es-it-pt",
+    status: "installed",
+    downloadedBytes: 100,
+    totalBytes: 100,
+    host: "huggingface.co",
+    revision: 4,
+  }));
+  expect(current.support?.revision).toBe(5);
+  expect(current.support?.languages[0]).toMatchObject({ status: "downloading", downloading: true, host: "hf-mirror.com" });
+});
+
 it("does not query while hidden and reports load failure", async () => {
   await render(false);
   expect(getTinyAsrSupport).not.toHaveBeenCalled();

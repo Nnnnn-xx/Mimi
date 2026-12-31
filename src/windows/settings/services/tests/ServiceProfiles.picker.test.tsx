@@ -4,7 +4,7 @@ import { act } from "react";
 import { diagnosticCopy, profileErrorMessage } from "../../../../lib/providers/connectionDiagnostics";
 import { speechLanguageGuidance, targetLanguageOptionLabel } from "../../../../lib/providers/speechLanguageGuidance";
 import { I18N, providerDisplayName, setStoredUiLanguage, UI_LANGUAGES } from "../../../../lib/i18n";
-import { getAppleSpeechSupport, prepareAppleSpeechLanguage, profileRevealCredential, testProfileConnection } from "../../../../lib/ipc";
+import { getAppleSpeechSupport, getTinyAsrSupport, prepareAppleSpeechLanguage, profileRevealCredential, testProfileConnection } from "../../../../lib/ipc";
 import { serviceProviderGroups, sourceLanguagesForSettings, targetLanguagesForSettings } from "../../../../lib/providers/providerCapabilities";
 import { TARGET_LANGUAGE_DISPLAY_NAMES } from "../../../../lib/types";
 import { ProfileLanguageSettings } from "../languages/ProfileLanguageSettings";
@@ -45,6 +45,45 @@ it.each(["en"] as const)("omits normal credential status and keeps actionable cr
     expect(actions.updateProfile).not.toHaveBeenCalled();
     expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
   }
+});
+
+it("uses TinyAsr credential wording instead of Apple Speech wording", async () => {
+  for (const [credentialState, label] of [
+    ["missing", I18N.settings.tinyAsrAssetsMissing],
+    ["unavailable", I18N.settings.tinyAsrUnavailable],
+  ] as const) {
+    await renderList({ ...settings, profiles: [{ ...profile, provider: "tinyAsr", name: "TinyAsr", credentialState }] });
+    const badge = harness.host.querySelector<HTMLElement>(".service-row:first-child .credential-badge")!;
+    expect(badge.textContent).toBe(label);
+    expect(harness.host.querySelector(".service-row:first-child .service-row__main")?.getAttribute("aria-label")).toContain(label);
+    expect(harness.host.textContent).not.toContain(I18N.settings.appleSpeechUnavailable);
+    expect(harness.host.textContent).not.toContain(I18N.settings.appleSpeechNeedsSetup);
+  }
+  await render({ ...settings, profiles: [profile, { ...profile, id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "unavailable" }] });
+  await act(async () => harness.host.querySelectorAll<HTMLButtonElement>(".service-row__edit")[1].click());
+  expect(harness.host.querySelector(".service-detail__status .credential-badge")?.textContent).toBe(I18N.settings.tinyAsrUnavailable);
+});
+
+it("surfaces TinyAsr unavailability instead of silently ignoring Add", async () => {
+  vi.mocked(getTinyAsrSupport).mockResolvedValue({ available: false, revision: 0, languages: [] });
+  await render();
+  await click(I18N.settings.addProfile);
+  await previewProvider("tinyAsr");
+  await click(I18N.settings.confirmAddProfile);
+  expect(actions.createProfile).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain(I18N.settings.tinyAsrUnavailable);
+});
+
+it("reports a failed TinyAsr support check and retries when adding", async () => {
+  vi.mocked(getTinyAsrSupport).mockRejectedValueOnce(new Error("private-native-detail"));
+  await render();
+  await click(I18N.settings.addProfile);
+  await previewProvider("tinyAsr");
+  await click(I18N.settings.confirmAddProfile);
+  expect(actions.createProfile).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain(I18N.settings.tinyAsrLoadFailed);
+  expect(document.body.textContent).not.toContain("private-native-detail");
+  expect(getTinyAsrSupport).toHaveBeenCalledTimes(2);
 });
 
 it.each(["timeout", "unavailable"] as const)("shows loading or a retryable %s without claiming a fresh install", async error => {

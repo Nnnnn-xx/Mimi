@@ -106,15 +106,26 @@ fn storage_root(value: &str) -> Result<PathBuf, &'static str> {
     Ok(path)
 }
 
+fn manager_for_root(
+    manager: Arc<catalog::PackManager>,
+    root: &Path,
+) -> Result<Arc<catalog::PackManager>, &'static str> {
+    if manager.storage_root() == root {
+        Ok(manager)
+    } else {
+        Err(STORAGE_MISMATCH)
+    }
+}
+
 fn ensure_manager(root: &Path) -> Result<Arc<catalog::PackManager>, &'static str> {
     if let Some(manager) = catalog::packs_manager() {
-        if manager.storage_root() == root {
-            return Ok(Arc::clone(manager));
-        }
-        return Err(STORAGE_MISMATCH);
+        return manager_for_root(Arc::clone(manager), root);
     }
     catalog::initialize_packs(root.to_path_buf()).map_err(|_| STORAGE_UNAVAILABLE)?;
-    catalog::packs_manager().cloned().ok_or(STORAGE_UNAVAILABLE)
+    let manager = catalog::packs_manager()
+        .cloned()
+        .ok_or(STORAGE_UNAVAILABLE)?;
+    manager_for_root(manager, root)
 }
 
 fn resolve_manager(
@@ -183,6 +194,10 @@ fn take_handle(handle: u64) -> Option<String> {
     handles().lock().ok()?.pending.remove(&handle)
 }
 
+fn release_handle(handle: u64) {
+    let _ = take_handle(handle);
+}
+
 fn remove_pack_handles(pack_id: &str) {
     if let Ok(mut handles) = handles().lock() {
         handles.pending.retain(|_, value| value != pack_id);
@@ -221,21 +236,20 @@ fn dispatch(
             network,
             storage_root: root,
         } => {
-            let manager = resolve_manager(injected, root.as_deref())?;
             let network = network.resolve()?;
-            let support = crate::runtime::executor()
-                .block_on(manager.prepare_source(source_language, network))
-                .map_err(manager_error)?;
             let mapping =
                 catalog::mapping(source_language).ok_or("tinyasr_language_unsupported")?;
-            let pack_id = language_for_pack(&support, mapping.pack_id)
-                .map(|language| language.pack_id.clone())
-                .unwrap_or_else(|| mapping.pack_id.to_string());
-            let handle = register_handle(&pack_id)?;
+            let manager = resolve_manager(injected, root.as_deref())?;
+            let handle = register_handle(mapping.pack_id)?;
+            if let Err(error) = crate::runtime::executor()
+                .block_on(manager.prepare_source(source_language, network))
+            {
+                release_handle(handle);
+                return Err(manager_error(error));
+            }
             Ok(json!({"handle": handle}))
         }
         Request::Poll { handle } => {
-            let manager = resolve_manager(injected, None)?;
             let pack_id = handles()
                 .lock()
                 .map_err(|_| INVALID)?
@@ -243,6 +257,7 @@ fn dispatch(
                 .get(&handle)
                 .cloned()
                 .ok_or(INVALID)?;
+            let manager = resolve_manager(injected, None)?;
             let support = manager.snapshot();
             let event = event_for(&support, &pack_id)?;
             let finished = event.status != TinyAsrPackStatus::Downloading;
@@ -485,11 +500,14 @@ mod tests {
             json!({"operation": "tinyasr_support", "storageRoot": "relative/path"}),
             json!({"operation": "tinyasr_support", "storageRoot": ""}),
             json!({"operation": "tinyasr_cancel"}),
-            json!({"operation": "tinyasr_poll", "handle": 1}),
             json!({"operation": "tinyasr_delete"}),
         ] {
             assert!(exchange(&invalid).is_err(), "accepted {invalid}");
         }
+        assert_eq!(
+            exchange(&json!({"operation": "tinyasr_poll", "handle": 0})),
+            Err(INVALID)
+        );
         let fallback = exchange(&json!({"operation": "tinyasr_support"})).unwrap();
         assert_eq!(fallback["available"], true);
         assert!(!fallback["languages"].as_array().unwrap().is_empty());
@@ -824,5 +842,33 @@ mod tests {
             Err("native_network_invalid")
         );
         assert!(!root.exists());
+
+        // An invalid network must not initialize and pin the global manager.
+        assert_eq!(
+            exchange(&json!({
+                "operation": "tinyasr_prepare",
+                "sourceLanguage": "en",
+                "network": {"proxy": {"mode": "direct", "url": null}, "trustRoots": ["!not-base64"]},
+                "storageRoot": root.to_string_lossy().into_owned(),
+            })),
+            Err("native_network_invalid")
+        );
+        assert!(catalog::packs_manager().is_none());
+    }
+
+    #[test]
+    fn ensure_manager_rejects_a_manager_bound_to_another_root() {
+        let expected = TempDir::new();
+        let other = TempDir::new();
+        let manager = Arc::new(PackManager::with_catalog(
+            other.path().to_path_buf(),
+            catalog(),
+        ));
+        assert!(matches!(
+            manager_for_root(manager.clone(), expected.path()),
+            Err(STORAGE_MISMATCH)
+        ));
+        let matched = manager_for_root(manager.clone(), other.path()).unwrap();
+        assert!(Arc::ptr_eq(&matched, &manager));
     }
 }

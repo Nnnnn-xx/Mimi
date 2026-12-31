@@ -195,6 +195,9 @@ impl PackManager {
             }),
             listener: Mutex::new(None),
         };
+        // Only one download runs at a time, so any staging directory left
+        // behind belongs to an interrupted earlier run.
+        let _ = remove_dir_if_exists(&manager.storage_root.join("staging"));
         manager.discover_installed();
         manager
     }
@@ -677,7 +680,10 @@ impl PackManager {
                 }
                 Err(DownloadFailure::Failed(code)) => {
                     let _ = fs::remove_file(&gz_path);
-                    if code == "tinyasr_pack_checksum_mismatch" {
+                    if matches!(
+                        code,
+                        "tinyasr_pack_checksum_mismatch" | "tinyasr_pack_storage_failed"
+                    ) {
                         return Err(DownloadFailure::Failed(code));
                     }
                 }

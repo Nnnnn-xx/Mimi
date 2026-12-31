@@ -146,6 +146,7 @@ pub fn preparation_failure(error: &str) -> ConnectionDiagnostic {
             Some(ConnectionCheckReason::AppleTranslationLanguageUnsupported)
         }
         "apple_translation_unavailable" => Some(ConnectionCheckReason::AppleTranslationUnavailable),
+        "tinyasr_not_connected" => Some(ConnectionCheckReason::Unreachable),
         "tinyasr_pack_not_installed" => Some(ConnectionCheckReason::TinyAsrPackNotInstalled),
         "tinyasr_pack_downloading" => Some(ConnectionCheckReason::TinyAsrPackDownloading),
         "tinyasr_language_unsupported" | "tinyasr_translation_language_unsupported" => {
@@ -945,6 +946,7 @@ fn recognition_reason(error: &RecognitionClientError) -> ConnectionCheckReason {
 
 fn tiny_asr_reason(label: &str) -> ConnectionCheckReason {
     match label {
+        "tinyasr_not_connected" => ConnectionCheckReason::Unreachable,
         "tinyasr_pack_not_installed" => ConnectionCheckReason::TinyAsrPackNotInstalled,
         "tinyasr_pack_downloading" => ConnectionCheckReason::TinyAsrPackDownloading,
         "tinyasr_language_unsupported" | "tinyasr_translation_language_unsupported" => {

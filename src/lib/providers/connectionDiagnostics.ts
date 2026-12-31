@@ -369,7 +369,7 @@ export function credentialErrorMessage(error: unknown, platform?: DiagnosticPlat
   if (error === "tinyasr_pack_downloading") return I18N.settings.tinyAsrPackDownloading;
   if (error === "tinyasr_language_unsupported") return I18N.settings.tinyAsrLanguageUnsupported;
   if (error === "tinyasr_translation_language_unsupported") return I18N.settings.tinyAsrTranslationLanguageUnsupported;
-  if (error === "tinyasr_recognition_unavailable") return I18N.settings.tinyAsrRecognitionFailed;
+  if (error === "tinyasr_recognition_unavailable" || error === "tinyasr_not_connected") return I18N.settings.tinyAsrRecognitionFailed;
   if (error === "apple_speech_assets_missing") return I18N.settings.appleSpeechAssetsMissing;
   if (error === "apple_speech_language_unsupported") return I18N.settings.appleSpeechLanguageUnsupported;
   if (error === "apple_speech_translation_language_unsupported") return I18N.settings.appleSpeechTranslationLanguageUnsupported;
@@ -480,7 +480,7 @@ export function isSessionQuotaError(label: string): boolean {
 export function sessionErrorSettingsTarget(error: unknown): SettingsNavigationTarget | null {
   const label = error instanceof Error ? error.message : error;
   if (label === "tinyasr_pack_not_installed" || label === "tinyasr_pack_downloading"
-    || label === "tinyasr_recognition_unavailable") {
+    || label === "tinyasr_recognition_unavailable" || label === "tinyasr_not_connected") {
     return "activeProfile";
   }
   if (typeof label === "string" && [

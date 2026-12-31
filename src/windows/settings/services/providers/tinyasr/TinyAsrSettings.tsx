@@ -11,6 +11,7 @@ import { InlineFeedback, SettingsRow } from "../../../controls/SettingsPrimitive
 import { SettingsHelp } from "../../../feedback/SettingsHelp";
 import { useSettingsToast } from "../../../feedback/useSettingsToast";
 import { TinyAsrPackManager } from "./TinyAsrPackManager";
+import { packErrorMessage } from "./tinyAsrPacks";
 
 type Props = ComponentProps<typeof SpeechAndTextCredentialEditor> & {
   support: TinyAsrSupport | null;
@@ -27,13 +28,6 @@ type Props = ComponentProps<typeof SpeechAndTextCredentialEditor> & {
   onSelectProfile?: (profileId: string, sourceLanguage: SourceLanguage) => Promise<void>;
   onSaveRecognitionName?: (name: string) => Promise<unknown>;
 };
-
-function packErrorMessage(error: unknown, fallback: string): string {
-  const label = error instanceof Error ? error.message : error;
-  if (label === "tinyasr_pack_download_busy" || label === "tinyasr_pack_downloading") return I18N.settings.tinyAsrDownloadBusy;
-  if (label === "tinyasr_pack_checksum_mismatch") return I18N.settings.tinyAsrChecksumFailed;
-  return languageActionErrorMessage(error, fallback);
-}
 
 function packPercent(language: TinyAsrLanguage): number {
   const total = language.totalBytes || language.packSizeBytes;
@@ -154,7 +148,7 @@ export function TinyAsrSettings({
       }
     } catch (cause) {
       const message = languageActionErrorMessage(cause, I18N.settings.languageSaveFailed);
-      if (mounted.current) { setError({ context: selectionContext, message }); notify(message, true); }
+      if (mounted.current) { setSelected(null); setError({ context: selectionContext, message }); notify(message, true); }
     } finally {
       inFlight.current = false;
       if (mounted.current) { setBusy(false); onBusyChange(false); }
@@ -166,7 +160,7 @@ export function TinyAsrSettings({
   const displayedPackError = !language ? null : language.error ? packErrorMessage(language.error, I18N.settings.tinyAsrDownloadFailed) : null;
   const percent = language ? packPercent(language) : 0;
   const managerOpen = managerPackId !== undefined && Boolean(support?.available);
-  const closeManager = () => { setManagerPackId(undefined); setPackError(null); };
+  const closeManager = () => { setManagerPackId(undefined); };
   return <div className="credential-panel tinyasr-settings">
     <section id="tinyasr-resources" tabIndex={-1} className="service-stage" aria-labelledby={`${editor.inputId}-tinyasr-title`} aria-busy={loading || busy}>
       <header className="service-stage__heading">
@@ -191,8 +185,8 @@ export function TinyAsrSettings({
           </SettingsRow>
           {!language ? <InlineFeedback tone="info">{I18N.settings.tinyAsrLanguageUnsupported}</InlineFeedback>
             : <>
-              <div className="tinyasr-resource-status tinyasr-pack-summary" role="status" data-pack-id={language.packId} data-pack-status={language.status}>
-                <div className="tinyasr-pack-summary__copy">
+              <div className="tinyasr-resource-status tinyasr-pack-summary" data-pack-id={language.packId} data-pack-status={language.status}>
+                <div className="tinyasr-pack-summary__copy" role="status">
                   <div className="tinyasr-pack-summary__title">
                     <span>{SOURCE_LANGUAGE_DISPLAY_NAMES[language.sourceLanguage]}</span>
                     <span className="tinyasr-pack-summary__status" data-status={language.status}>{packStatusLabel(language)}</span>
@@ -212,14 +206,15 @@ export function TinyAsrSettings({
                   )}
                 </div>
                 <button type="button" className="settings-button settings-button--quiet settings-button--compact"
-                  disabled={disabled} onClick={() => { setPackError(null); setManagerPackId(language.packId); }}>
+                  disabled={disabled} onClick={() => setManagerPackId(language.packId)}>
                   <Icon name="layers" />{I18N.settings.tinyAsrManageModels}
                 </button>
               </div>
               <div className="apple-speech-connection-check">{typeof editor.connectionCheck === "function" ? editor.connectionCheck(language.status === "installed" ? undefined : null, language.sourceLanguage) : language.status === "installed" ? editor.connectionCheck : undefined}</div>
-              {currentError && <InlineFeedback tone="error">{currentError}</InlineFeedback>}
               {displayedPackError && <InlineFeedback tone="error">{displayedPackError}</InlineFeedback>}
             </>}
+          {currentError && <InlineFeedback tone="error">{currentError}</InlineFeedback>}
+          {!managerOpen && packError && <InlineFeedback tone="error">{packError}</InlineFeedback>}
         </>}
     </section>
     <TextTranslationEditor {...editor} connectionCheck={undefined}

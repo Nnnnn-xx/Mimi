@@ -175,6 +175,29 @@ class TinyAsrPacksTest {
         assertEquals("en-es-it-pt", requests[2].getString("packId"))
     }
 
+    @Test fun supportAsyncRunsOnTheControlExecutorAndReportsFailure() {
+        val control = QueuedExecutor()
+        var fail = false
+        val controller = TinyAsrPackController("/data/files/models/tinyasr", exchange = { request ->
+            assertEquals("tinyasr_support", request.getString("operation"))
+            if (fail) throw IllegalArgumentException("native_offline")
+            support(language("en", "en-es-it-pt", "installed"))
+        }, networkSnapshot = { error("no network read") },
+            executor = Executor { error("download lane must stay idle") },
+            controlExecutor = control)
+        var result: Result<TinyAsrSupportSnapshot>? = null
+        controller.supportAsync { result = it }
+        assertNull(result)
+        control.task.run()
+        assertTrue(result!!.getOrThrow().forSource("en")!!.installed)
+
+        fail = true
+        result = null
+        controller.supportAsync { result = it }
+        control.task.run()
+        assertTrue(result!!.isFailure)
+    }
+
     @Test fun downloadPollDeliversProgressHostAndFinishedWithoutCancellingConsumedHandle() {
         val requests = mutableListOf<JSONObject>()
         var networkRead = 0

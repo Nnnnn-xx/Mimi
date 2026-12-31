@@ -290,8 +290,21 @@ export function ServiceProfiles({
 
   const handleCreate = async (provider: ServiceProvider) => {
     if (creationInFlight.current || mutationsDisabled || atProfileLimit) return;
-    if (provider === "appleSpeech" && !apple.support?.available) return;
-    if (provider === "tinyAsr" && !tinyAsr.support?.available) return;
+    if (provider === "appleSpeech" && !apple.support?.available) {
+      setFeedback({
+        tone: "error",
+        message: apple.failed ? I18N.settings.appleSpeechLoadFailed : I18N.settings.appleSpeechUnavailable,
+      });
+      return;
+    }
+    if (provider === "tinyAsr" && !tinyAsr.support?.available) {
+      setFeedback({
+        tone: "error",
+        message: tinyAsr.failed ? I18N.settings.tinyAsrLoadFailed : I18N.settings.tinyAsrUnavailable,
+      });
+      if (!tinyAsr.loading) void tinyAsr.refresh();
+      return;
+    }
     creationInFlight.current = true;
     try {
       const previousIds = new Set(settings.profiles.map((profile) => profile.id));

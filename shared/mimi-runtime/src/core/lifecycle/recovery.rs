@@ -30,6 +30,7 @@ pub fn normalize_provider_error_code(code: &str) -> &'static str {
         "provider_timeout" => "provider_timeout",
         "provider_unreachable" => "provider_unreachable",
         "transport_error"
+        | "tinyasr_not_connected"
         | "custom_speech_unreachable"
         | "custom_speech_not_connected"
         | "custom_speech_health_timeout"
@@ -624,6 +625,28 @@ mod schedule_tests {
                 "{id}"
             );
         }
+    }
+
+    #[test]
+    fn tiny_asr_disconnect_recovers_as_transport_error() {
+        assert_eq!(
+            normalize_provider_error_code("tinyasr_not_connected"),
+            "transport_error"
+        );
+        assert_eq!(
+            normalize_provider_error_code("tinyasr_not_connected detail"),
+            "provider_error"
+        );
+        assert!(provider_error_is_retryable("tinyasr_not_connected"));
+        assert!(provider_error_is_retryable(normalize_provider_error_code(
+            "tinyasr_not_connected"
+        )));
+        assert!(!provider_error_requires_user_action(
+            "tinyasr_not_connected"
+        ));
+        assert!(!provider_error_requires_user_action(
+            normalize_provider_error_code("tinyasr_not_connected")
+        ));
     }
 
     #[test]

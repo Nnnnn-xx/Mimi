@@ -4,7 +4,7 @@ import { Icon } from "../../../../../components/Icon";
 import { I18N } from "../../../../../lib/i18n";
 import type { TinyAsrSupport } from "../../../../../lib/types";
 import { InlineFeedback } from "../../../controls/SettingsPrimitives";
-import { groupTinyAsrPacks, tinyAsrPackLanguageNames, tinyAsrPackMatchesQuery, type TinyAsrPackGroup } from "./tinyAsrPacks";
+import { groupTinyAsrPacks, packErrorMessage, tinyAsrPackLanguageNames, tinyAsrPackMatchesQuery, type TinyAsrPackGroup } from "./tinyAsrPacks";
 import "./tinyasr-pack-manager.css";
 
 const THEME_PROPERTIES = [
@@ -200,7 +200,7 @@ export function TinyAsrPackManager({
                     {pack.status === "installed" && pack.host && <div className="tinyasr-models__host">
                       {I18N.settings.tinyAsrDownloadedFrom}: {pack.host}
                     </div>}
-                    {pack.error && <div className="tinyasr-models__error">{pack.error}</div>}
+                    {pack.error && <div className="tinyasr-models__error">{packErrorMessage(pack.error, I18N.settings.tinyAsrDownloadFailed)}</div>}
                   </div>
                   <div className="tinyasr-models__actions">
                     {pack.status === "not_installed" && <button type="button" className="settings-button settings-button--primary settings-button--compact"

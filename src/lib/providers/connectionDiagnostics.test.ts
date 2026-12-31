@@ -101,11 +101,12 @@ it.each(["zh", "en", "ja"] as const)("keeps Apple translation recovery separate 
     expect(credentialErrorMessage(`${label}: private-native-content`)).toBeNull();
     expect(sessionErrorSettingsTarget(`${label}: private-native-content`)).toBeNull();
   }
-  for (const label of ["tinyasr_pack_not_installed", "tinyasr_pack_downloading", "tinyasr_recognition_unavailable"]) {
+  for (const label of ["tinyasr_pack_not_installed", "tinyasr_pack_downloading", "tinyasr_recognition_unavailable", "tinyasr_not_connected"]) {
     expect(sessionErrorSettingsTarget(label)).toBe("activeProfile");
   }
   expect(sessionErrorSettingsTarget("tinyasr_recognition_failed")).toBeNull();
   expect(credentialErrorMessage("tinyasr_recognition_unavailable")).toBe(I18N.settings.tinyAsrRecognitionFailed);
+  expect(credentialErrorMessage("tinyasr_not_connected")).toBe(I18N.settings.tinyAsrRecognitionFailed);
   expect(credentialErrorMessage("tinyasr_unavailable")).toBeNull();
   for (const label of ["apple_translation_assets_missing", "apple_translation_language_unsupported", "apple_translation_unavailable"]) {
     expect(sessionErrorSettingsTarget(label)).toBe(label === "apple_translation_language_unsupported" ? "voice" : "service");
@@ -209,7 +210,7 @@ it("shows a short unavailable reason instead of a reachability disclaimer", () =
   expect(message).not.toContain("认证成功");
 });
 it("localizes every service failure reason and explains skipped preview-mode checks", () => {
-  const reasons = ["credentialsMissing", "credentialsUnavailable", "credentialsServiceUnavailable", "credentialsAccessDenied", "textTranslationNotConfigured", "invalidConfiguration", "unsupportedLanguage", "localRecognitionOverloaded", "localRecognitionTimeout", "authenticationRejected", "serviceRejected", "timeout", "unreachable", "appleSpeechAssetsMissing", "appleSpeechPreparing", "appleSpeechStatusFailed", "appleSpeechLanguageUnsupported", "appleSpeechUnavailable", "appleSpeechRecognitionFailed"] as const;
+  const reasons = ["credentialsMissing", "credentialsUnavailable", "credentialsServiceUnavailable", "credentialsAccessDenied", "textTranslationNotConfigured", "invalidConfiguration", "unsupportedLanguage", "localRecognitionOverloaded", "localRecognitionTimeout", "authenticationRejected", "serviceRejected", "timeout", "unreachable", "appleSpeechAssetsMissing", "appleSpeechPreparing", "appleSpeechStatusFailed", "appleSpeechLanguageUnsupported", "appleSpeechUnavailable", "appleSpeechRecognitionFailed", "tinyAsrPackNotInstalled", "tinyAsrPackDownloading", "tinyAsrLanguageUnsupported", "tinyAsrRecognitionUnavailable"] as const;
   for (const language of ["zh", "en", "ja"] as const) {
     setStoredUiLanguage(language);
     for (const reason of reasons) {

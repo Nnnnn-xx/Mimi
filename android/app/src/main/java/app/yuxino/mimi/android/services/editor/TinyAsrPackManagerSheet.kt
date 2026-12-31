@@ -1,6 +1,8 @@
 package app.yuxino.mimi.android.services.editor
 
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -50,9 +52,24 @@ internal class TinyAsrPackManagerSheet private constructor(
     private var views: Map<String, TinyAsrPackView> = emptyMap()
     private var query: String = ""
     private var downloadingPackId: String? = null
+    private var dismissed = false
+    private var scrolledToInitial = false
+    private val handler = Handler(Looper.getMainLooper())
     private lateinit var scroll: View
     private lateinit var options: LinearLayout
     private lateinit var empty: TextView
+    private val pollRunnable = object : Runnable {
+        override fun run() {
+            if (dismissed || activity.isDestroyed || activity.isFinishing) return
+            if (!needsPolling()) return
+            controller.supportAsync { result ->
+                activity.runOnUiThread {
+                    if (dismissed || activity.isDestroyed || activity.isFinishing || !dialog.isShowing) return@runOnUiThread
+                    result.onSuccess { renderSupport(it) }
+                }
+            }
+        }
+    }
 
     private data class RowRefs(
         val root: LinearLayout,
@@ -109,6 +126,8 @@ internal class TinyAsrPackManagerSheet private constructor(
         }
         dialog.setContentView(content)
         dialog.setOnDismissListener {
+            dismissed = true
+            handler.removeCallbacks(pollRunnable)
             download.detachView()
             if (!activity.isDestroyed) onChanged()
         }
@@ -117,19 +136,39 @@ internal class TinyAsrPackManagerSheet private constructor(
     }
 
     private fun reloadSupport() {
-        val snapshot = runCatching { controller.support() }.getOrNull() ?: return
-        renderSupport(snapshot)
+        if (dismissed || activity.isDestroyed) return
+        controller.supportAsync { result ->
+            activity.runOnUiThread {
+                if (dismissed || activity.isDestroyed || activity.isFinishing || !dialog.isShowing) return@runOnUiThread
+                result.onSuccess { renderSupport(it) }
+            }
+        }
     }
 
     private fun renderSupport(snapshot: TinyAsrSupportSnapshot) {
-        groups = groupTinyAsrPacks(snapshot.languages)
-        views = groups.associate { group -> group.packId to TinyAsrPackView.from(group.first) }
-        renderList()
-        initialPackId?.let { packId ->
-            options.post {
-                rowRefs[packId]?.root?.let { row -> scroll.scrollTo(0, row.top) }
+        val updatedGroups = groupTinyAsrPacks(snapshot.languages)
+        val sameGroups = updatedGroups.map { it.packId } == groups.map { it.packId }
+        groups = updatedGroups
+        views = updatedGroups.associate { group -> group.packId to TinyAsrPackView.from(group.first) }
+        if (sameGroups && rowRefs.isNotEmpty()) refreshAllRows() else renderList()
+        if (!scrolledToInitial) {
+            scrolledToInitial = true
+            initialPackId?.let { packId ->
+                options.post {
+                    if (dismissed || activity.isDestroyed) return@post
+                    rowRefs[packId]?.root?.let { row -> scroll.scrollTo(0, row.top) }
+                }
             }
         }
+        syncPolling()
+    }
+
+    private fun needsPolling(): Boolean = views.values.any { it.downloading && it.packId != downloadingPackId }
+
+    private fun syncPolling() {
+        handler.removeCallbacks(pollRunnable)
+        if (dismissed || activity.isDestroyed || activity.isFinishing || !dialog.isShowing) return
+        if (needsPolling()) handler.postDelayed(pollRunnable, POLL_INTERVAL_MS)
     }
 
     private fun renderList() {
@@ -280,6 +319,7 @@ internal class TinyAsrPackManagerSheet private constructor(
         val view = TinyAsrPackView.from(event, group.packSizeBytes)
         views = views + (event.packId to view)
         rowRefs[event.packId]?.let { bindRow(it, group, view) }
+        syncPolling()
     }
 
     private fun startDownload(group: TinyAsrPackGroup) {
@@ -302,12 +342,14 @@ internal class TinyAsrPackManagerSheet private constructor(
                     if (error != null) errors[group.packId] = error
                     onChanged()
                     if (activity.isDestroyed || !dialog.isShowing) return@runOnUiThread
+                    syncPolling()
                     reloadSupport()
                     if (error != null) refreshAllRows()
                 }
             },
         )
         download.attach(call)
+        syncPolling()
     }
 
     private fun cancelPack(group: TinyAsrPackGroup) {
@@ -353,6 +395,8 @@ internal class TinyAsrPackManagerSheet private constructor(
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val POLL_INTERVAL_MS = 500L
+
         fun show(
             activity: AppCompatActivity,
             controller: TinyAsrPackController,

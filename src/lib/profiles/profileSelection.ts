@@ -6,9 +6,10 @@ import type { ServiceProfile, TargetLanguage } from "../types";
 /** Saved-profile switching uses snapshot metadata, never credential reads or probes. */
 export function profileSelectionState(profile: ServiceProfile, targetLanguage: TargetLanguage) {
   const state = credentialStateForTarget(profile, profile.languagePreset?.targetLanguage ?? targetLanguage);
+  const speechState = profile.speechCredentialState ?? profile.credentialState;
   let reason: string | undefined;
   if (state === "missing") {
-    reason = isOnDeviceProvider(profile.provider)
+    reason = isOnDeviceProvider(profile.provider) && speechState === "missing"
       ? profile.provider === "tinyAsr" ? I18N.settings.tinyAsrAssetsMissing : I18N.settings.appleSpeechNeedsSetup
       : I18N.settings.credentialMissing;
   } else if (state === "unavailable") {

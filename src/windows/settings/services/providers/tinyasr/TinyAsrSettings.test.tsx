@@ -88,6 +88,9 @@ it("shows the selected language's pack summary with a model management entry ins
   expect(status.textContent).toContain("en-es-it-pt");
   expect(status.textContent).toContain("32.6 MB");
   expect(status.textContent).toContain(I18N.settings.tinyAsrPackNotInstalled);
+  const live = section.querySelector(".tinyasr-pack-summary__copy")!;
+  expect(live.getAttribute("role")).toBe("status");
+  expect(live.querySelector("button")).toBeNull();
   expect(buttonByText(I18N.settings.tinyAsrManageModels, section)).not.toBeUndefined();
   expect(buttonByText(I18N.settings.tinyAsrDownload, section)).toBeUndefined();
   expect(host.querySelector('[data-testid="translation-editor"]')).not.toBeNull();
@@ -234,6 +237,53 @@ it("shows download and delete errors from model manager actions", async () => {
   await render({ support: installed });
   await act(async () => buttonByText(I18N.settings.profileActionDelete, dialog()!)!.click());
   expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrDeleteFailed);
+});
+
+it("reverts a failed language switch to the active language", async () => {
+  switchSource.mockRejectedValueOnce(new Error("language_switch_failed"));
+  await render();
+  await choose("zh");
+  expect(switchSource).toHaveBeenCalledExactlyOnceWith("zh");
+  expect(host.textContent).toContain(I18N.settings.languageSaveFailed);
+  expect(host.querySelector(".tinyasr-resource-status")!.getAttribute("data-pack-id")).toBe("en-es-it-pt");
+});
+
+it("shows a failed language switch error even when the active language has no mapping", async () => {
+  switchSource.mockRejectedValueOnce(new Error("language_switch_failed"));
+  await render({ settings: { ...settings(), sourceLanguage: "auto" } });
+  expect(host.textContent).toContain(I18N.settings.tinyAsrLanguageUnsupported);
+  await choose("en");
+  expect(host.textContent).toContain(I18N.settings.languageSaveFailed);
+  expect(host.querySelector('[role="combobox"]')!.textContent).toContain(SOURCE_LANGUAGE_DISPLAY_NAMES.auto);
+  expect(host.textContent).toContain(I18N.settings.tinyAsrLanguageUnsupported);
+});
+
+it("keeps a pack action error visible after the manager closes until a new action", async () => {
+  let rejectAction: (cause: unknown) => void = () => {};
+  vi.mocked(prepareTinyAsrPack).mockReturnValueOnce(new Promise<TinyAsrSupport>((_resolve, reject) => { rejectAction = reject; }));
+  await render();
+  await openManager();
+  const englishRow = dialog()!.querySelector<HTMLElement>('[data-pack-id="en-es-it-pt"]')!;
+  await act(async () => buttonByText(I18N.settings.tinyAsrDownload, englishRow)!.click());
+  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(dialog()).toBeNull();
+  await act(async () => { rejectAction(new Error("tinyasr_pack_checksum_mismatch")); await Promise.resolve(); });
+  expect(host.textContent).toContain(I18N.settings.tinyAsrChecksumFailed);
+  await openManager();
+  expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrChecksumFailed);
+});
+
+it("localizes pack backend error codes in the manager", async () => {
+  const failedSupport: TinyAsrSupport = {
+    ...support,
+    languages: support.languages.map(language => language.packId === "en-es-it-pt"
+      ? { ...language, error: "tinyasr_pack_checksum_mismatch" } : language),
+  };
+  await render({ support: failedSupport });
+  await openManager();
+  const row = dialog()!.querySelector<HTMLElement>('[data-pack-id="en-es-it-pt"]')!;
+  expect(row.textContent).toContain(I18N.settings.tinyAsrChecksumFailed);
+  expect(row.textContent).not.toContain("tinyasr_pack_checksum_mismatch");
 });
 
 it("closes the model manager with Escape and restores focus", async () => {

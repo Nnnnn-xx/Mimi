@@ -274,7 +274,7 @@ export function ServiceProfileEditor({
                 {credentialState !== "present" && (
                   <CredentialBadge
                     state={credentialState}
-                    nativeSpeech={nativeSpeech}
+                    provider={profile.provider}
                   />
                 )}
                 {profile.id === settings.activeProfileId && (

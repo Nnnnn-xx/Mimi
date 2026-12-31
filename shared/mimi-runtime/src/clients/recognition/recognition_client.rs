@@ -481,7 +481,7 @@ impl RecognitionClient {
     pub async fn clear_content(&self) -> u64 {
         match self {
             Self::Apple(client) => client.clear_content(),
-            Self::TinyAsr(client) => client.clear_content(),
+            Self::TinyAsr(client) => client.clear_content().await,
             Self::Audio3(client) => client.clear_content().await,
             Self::OpenAI(client) => client.clear_content().await,
             Self::OpenAIHttp(client) => client.clear_content().await,
@@ -506,6 +506,7 @@ impl RecognitionClient {
 
     pub fn recognition_finish_timeout(&self) -> Duration {
         match self {
+            Self::TinyAsr(_) => Duration::from_millis(super::tinyasr_client::FINISH_TIMEOUT_MS),
             Self::Scribe(_) => Duration::from_millis(
                 crate::core::protocols::recognition::elevenlabs_scribe::FINISH_TIMEOUT_MS,
             ),

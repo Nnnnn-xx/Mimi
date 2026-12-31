@@ -468,7 +468,8 @@ class MimiService : Service() {
 
     private fun openTinyAsrSettings() {
         val profile = runCatching {
-            SettingsStore.profiles(this).firstOrNull { it.provider == ServiceProvider.TINY_ASR }
+            SettingsStore.activeProfile(this)?.takeIf { it.provider == ServiceProvider.TINY_ASR }
+                ?: SettingsStore.profiles(this).firstOrNull { it.provider == ServiceProvider.TINY_ASR }
         }.getOrNull()
         val intent = Intent(this, ServiceSettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

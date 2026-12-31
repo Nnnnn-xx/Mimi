@@ -150,7 +150,7 @@ impl SettingsStore {
         speech: bool,
         text: bool,
     ) {
-        let speech = speech && profile.provider != ProviderKind::AppleSpeech;
+        let speech = speech && !profile.provider.is_on_device();
         let account = credential_account(profile);
         self.secret_cache
             .lock()
@@ -523,5 +523,57 @@ impl SettingsStore {
             .lock()
             .unwrap()
             .insert(cache_key(service, account), Ok(value));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings_store::{SecretStore, SecretStoreError};
+
+    struct EmptySecretStore;
+
+    impl SecretStore for EmptySecretStore {
+        fn load(&self, _service: &str, _account: &str) -> Result<Option<String>, SecretStoreError> {
+            Ok(None)
+        }
+
+        fn save(
+            &self,
+            _service: &str,
+            _account: &str,
+            _value: &str,
+        ) -> Result<(), SecretStoreError> {
+            Ok(())
+        }
+
+        fn delete(&self, _service: &str, _account: &str) -> Result<(), SecretStoreError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn speech_retry_skips_on_device_providers() {
+        for provider in [
+            ProviderKind::AppleSpeech,
+            ProviderKind::TinyAsr,
+            ProviderKind::AlibabaCloud,
+        ] {
+            let store = SettingsStore::in_memory(Box::new(EmptySecretStore), true);
+            let profile =
+                ServiceProfile::new("profile-retry", "Retry profile", provider).expect("profile");
+            let key = cache_key(
+                store.profile_keychain_service,
+                &credential_account(&profile),
+            );
+            store
+                .secret_cache
+                .lock()
+                .unwrap()
+                .insert(key.clone(), Err(SecretStoreError::Unavailable));
+            store.retry_profile_credential_errors(&profile, true, false);
+            let retained = store.secret_cache.lock().unwrap().contains_key(&key);
+            assert_eq!(retained, provider.is_on_device(), "provider={provider:?}");
+        }
     }
 }

@@ -264,7 +264,8 @@ async fn explicit_download_verifies_decompresses_installs_and_survives_restart()
         english_language(&initial).status,
         TinyAsrPackStatus::NotInstalled
     );
-    assert!(staging_dir(&root, "en-es-it-pt").starts_with(&root));
+    assert!(!staging_dir(&root, "en-es-it-pt").exists());
+    assert!(!root.join("staging").exists());
     assert!(!root.join("en-es-it-pt").exists());
 
     let started = manager
@@ -392,7 +393,7 @@ async fn cancel_stops_the_download_and_removes_temporary_files() {
     assert_eq!(language.downloaded_bytes, 0);
     assert!(!staging_dir(&root, "en-es-it-pt").exists());
     assert!(!root.join("en-es-it-pt").exists());
-    assert!(!root.join("staging").exists() || !staging_dir(&root, "en-es-it-pt").exists());
+    assert!(!root.join("staging").exists());
     let last_event = events.lock().unwrap().last().cloned().unwrap();
     assert_eq!(last_event.status, TinyAsrPackStatus::NotInstalled);
     assert!(last_event.error.is_none());
@@ -710,4 +711,82 @@ async fn download_uses_the_configured_provider_proxy() {
         Some("tinyasr.invalid")
     );
     server.abort();
+}
+
+#[test]
+fn stale_staging_from_an_interrupted_download_is_cleaned_on_init() {
+    let (catalog, _, _, _) = test_catalog();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("models").join("tinyasr");
+    let stale = staging_dir(&root, "en-es-it-pt");
+    std::fs::create_dir_all(&stale).unwrap();
+    std::fs::write(stale.join("en-es-it-pt.tzf.gz.download"), b"partial").unwrap();
+    std::fs::create_dir_all(staging_dir(&root, "zh")).unwrap();
+    std::fs::write(root.join("staging").join("stray"), b"partial").unwrap();
+
+    let manager = Arc::new(PackManager::with_catalog(&root, catalog));
+    assert!(!root.join("staging").exists());
+    assert!(!stale.exists());
+    let support = manager.snapshot();
+    assert_eq!(
+        english_language(&support).status,
+        TinyAsrPackStatus::NotInstalled
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn local_storage_failure_is_not_retried_against_another_host() {
+    let (mut catalog, mut files, _, _) = test_catalog();
+    let old_vad_name = catalog[0].vad.name.clone();
+    let vad_body = files.remove(&format!("/models/{old_vad_name}")).unwrap();
+    let broken_vad_name = "missing/vad.gz".to_string();
+    files.insert(format!("/models/{broken_vad_name}"), vad_body);
+    catalog[0].vad.name = broken_vad_name;
+
+    let (base, server) = serve_files(files).await;
+    let second_requests = Arc::new(AtomicUsize::new(0));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let second_addr = listener.local_addr().unwrap();
+    let counter = Arc::clone(&second_requests);
+    let second_server = tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let counter = Arc::clone(&counter);
+            tokio::spawn(async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                let _ = request_path(&mut socket).await;
+                let _ = socket
+                    .write_all(
+                        b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .await;
+            });
+        }
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("models").join("tinyasr");
+    let manager = Arc::new(
+        PackManager::with_catalog(&root, catalog)
+            .with_hosts(vec![base, format!("http://{second_addr}")]),
+    );
+    manager
+        .prepare_source(SourceLanguage::English, direct())
+        .await
+        .unwrap();
+    let failed = wait_for_support(&manager, |support| {
+        english_language(support).status == TinyAsrPackStatus::NotInstalled
+            && english_language(support).error.is_some()
+    });
+    assert_eq!(
+        english_language(&failed).error.as_deref(),
+        Some("tinyasr_pack_storage_failed")
+    );
+    assert_eq!(second_requests.load(Ordering::SeqCst), 0);
+    assert!(!staging_dir(&root, "en-es-it-pt").exists());
+    assert!(!root.join("en-es-it-pt").exists());
+    server.abort();
+    second_server.abort();
 }

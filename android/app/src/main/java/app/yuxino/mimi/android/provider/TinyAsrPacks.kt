@@ -261,10 +261,18 @@ internal class TinyAsrPackController(
     private val networkSnapshot: () -> JSONObject = NativeRuntimeNetwork::tinyAsrSnapshot,
     private val executor: Executor = worker,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+    private val controlExecutor: Executor = controlWorker,
 ) {
     fun support(): TinyAsrSupportSnapshot = parseTinyAsrSupport(exchange(
         JSONObject().put("operation", "tinyasr_support").put("storageRoot", storageRoot),
     ))
+
+    /** Snapshots run on a control lane so an active download poll never blocks status refresh. */
+    fun supportAsync(onResult: (Result<TinyAsrSupportSnapshot>) -> Unit) {
+        controlExecutor.execute {
+            onResult(runCatching { support() })
+        }
+    }
 
     fun delete(packId: String): TinyAsrSupportSnapshot = parseTinyAsrSupport(exchange(
         JSONObject().put("operation", "tinyasr_delete")
@@ -342,6 +350,9 @@ internal class TinyAsrPackController(
     private companion object {
         val worker: Executor = Executors.newSingleThreadExecutor { action ->
             Thread(action, "mimi-tinyasr-pack").apply { isDaemon = true }
+        }
+        val controlWorker: Executor = Executors.newSingleThreadExecutor { action ->
+            Thread(action, "mimi-tinyasr-control").apply { isDaemon = true }
         }
     }
 }

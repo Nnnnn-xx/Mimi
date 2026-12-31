@@ -121,13 +121,20 @@ export function providerDescription(provider: ServiceProvider): string {
   }
 }
 
-export function credentialStateText(state: CredentialState, nativeSpeech = false): string {
-  if(nativeSpeech) {
+export function credentialStateText(state: CredentialState, provider?: ServiceProvider): string {
+  if(provider === "appleSpeech") {
     return state === "present"
       ? I18N.settings.appleSpeechServiceReady
       : state === "missing"
         ? I18N.settings.appleSpeechNeedsSetup
         : I18N.settings.appleSpeechUnavailable;
+  }
+  if(provider === "tinyAsr") {
+    return state === "present"
+      ? I18N.settings.tinyAsrPackInstalled
+      : state === "missing"
+        ? I18N.settings.tinyAsrAssetsMissing
+        : I18N.settings.tinyAsrUnavailable;
   }
   switch(state) {
     case "present":

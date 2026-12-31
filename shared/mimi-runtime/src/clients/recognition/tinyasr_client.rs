@@ -18,6 +18,13 @@ use std::time::Duration;
 use tinyasr::{Event, Models, Options, Session, Word, DEFAULT_CONTEXT_SCORE};
 
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const CLEAR_TIMEOUT: Duration = Duration::from_secs(2);
+/// Bounded queued audio chunks between `send_audio` and the worker thread.
+const AUDIO_QUEUE_CAPACITY: usize = 4;
+/// Local CPU finish decode covers queued audio plus the full-context open
+/// sentence, so it needs more than the 1 s remote-provider default while
+/// staying inside the shared 6 s provider stop bound.
+pub const FINISH_TIMEOUT_MS: u64 = 6_000;
 const NOT_CONNECTED: &str = "tinyasr_not_connected";
 const RECOGNITION_UNAVAILABLE: &str = "tinyasr_recognition_unavailable";
 
@@ -237,6 +244,11 @@ enum Command {
     Audio {
         samples: Vec<f32>,
         content_generation: u64,
+        _pending: crate::core::audio::pending_pcm::PendingPcmGuard,
+    },
+    Clear {
+        content_generation: u64,
+        ack: tokio::sync::oneshot::Sender<()>,
     },
     Finish {
         content_generation: u64,
@@ -244,9 +256,16 @@ enum Command {
     Stop,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WorkerExit {
+    Finished,
+    Failed { error_published: bool },
+    Stopped,
+}
+
 struct Worker {
-    commands: std::sync::mpsc::Sender<Command>,
-    done: tokio::sync::oneshot::Receiver<()>,
+    commands: tokio::sync::mpsc::Sender<Command>,
+    done: tokio::sync::oneshot::Receiver<WorkerExit>,
     join: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -265,6 +284,7 @@ struct Inner {
     content_generation: AtomicU64,
     connected: AtomicBool,
     finishing: AtomicBool,
+    pending_pcm: Mutex<PendingPcmGate>,
     runtime: Arc<ScribeRuntime>,
 }
 
@@ -272,7 +292,7 @@ impl Drop for Inner {
     fn drop(&mut self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
         if let Some(worker) = self.lifecycle.get_mut().worker.take() {
-            let _ = worker.commands.send(Command::Stop);
+            let _ = worker.commands.try_send(Command::Stop);
         }
     }
 }
@@ -303,6 +323,7 @@ impl TinyAsrClient {
                 content_generation: AtomicU64::new(0),
                 connected: AtomicBool::new(false),
                 finishing: AtomicBool::new(false),
+                pending_pcm: Mutex::new(PendingPcmGate::default()),
                 runtime,
             }),
         }
@@ -363,7 +384,7 @@ impl TinyAsrClient {
             return Err(NOT_CONNECTED);
         }
 
-        let (commands_tx, commands_rx) = std::sync::mpsc::channel();
+        let (commands_tx, commands_rx) = tokio::sync::mpsc::channel(AUDIO_QUEUE_CAPACITY);
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let (done_tx, done_rx) = tokio::sync::oneshot::channel();
         let worker = WorkerContext {
@@ -389,7 +410,7 @@ impl TinyAsrClient {
 
         let mut lifecycle = self.inner.lifecycle.lock().await;
         if self.inner.generation.load(Ordering::SeqCst) != generation {
-            let _ = commands_tx.send(Command::Stop);
+            let _ = commands_tx.try_send(Command::Stop);
             return Err(NOT_CONNECTED);
         }
         self.inner.content_generation.store(0, Ordering::SeqCst);
@@ -434,22 +455,26 @@ impl TinyAsrClient {
             return Err(self.failure_error());
         }
         let samples = pcm16le_to_f32(pcm);
-        let content_generation = self.inner.content_generation.load(Ordering::SeqCst);
+        let gate = self.inner.pending_pcm.lock().unwrap().clone();
+        let pending = gate.acquire();
         let lifecycle = self.inner.lifecycle.lock().await;
-        let Some(worker) = lifecycle.worker.as_ref() else {
-            return Err(self.failure_error());
-        };
         if self.inner.finishing.load(Ordering::SeqCst)
             || !self.inner.connected.load(Ordering::SeqCst)
         {
             return Err(self.failure_error());
         }
+        let Some(worker) = lifecycle.worker.as_ref() else {
+            return Err(self.failure_error());
+        };
+        let content_generation = self.inner.content_generation.load(Ordering::SeqCst);
         worker
             .commands
             .send(Command::Audio {
                 samples,
                 content_generation,
+                _pending: pending,
             })
+            .await
             .map_err(|_| {
                 self.inner.connected.store(false, Ordering::SeqCst);
                 let label = *self
@@ -472,28 +497,75 @@ impl TinyAsrClient {
 
     pub async fn finish(&self, timeout: Duration) {
         self.inner.finishing.store(true, Ordering::SeqCst);
-        let content_generation = self.inner.content_generation.load(Ordering::SeqCst);
-        let worker = self.inner.lifecycle.lock().await.worker.take();
-        let Some(mut worker) = worker else {
+        let deadline = tokio::time::Instant::now() + timeout;
+        let mut lifecycle = self.inner.lifecycle.lock().await;
+        let Some(mut worker) = lifecycle.worker.take() else {
             self.inner.connected.store(false, Ordering::SeqCst);
             return;
         };
-        let _ = worker.commands.send(Command::Finish { content_generation });
-        let completed = matches!(
-            tokio::time::timeout(timeout, &mut worker.done).await,
-            Ok(Ok(()))
-        );
-        self.inner.connected.store(false, Ordering::SeqCst);
-        self.inner.generation.fetch_add(1, Ordering::SeqCst);
-        if completed {
-            if let Some(join) = worker.join.take() {
-                let _ = tokio::task::spawn_blocking(move || {
-                    let _ = join.join();
-                })
+        let generation = self.inner.generation.load(Ordering::SeqCst);
+        let content_generation = self.inner.content_generation.load(Ordering::SeqCst);
+        let outcome = tokio::time::timeout_at(deadline, async {
+            let _ = worker
+                .commands
+                .send(Command::Finish { content_generation })
                 .await;
+            (&mut worker.done).await.ok()
+        })
+        .await;
+        let (exit, timed_out) = match outcome {
+            Ok(Some(exit)) => (exit, false),
+            Ok(None) => (
+                WorkerExit::Failed {
+                    error_published: false,
+                },
+                false,
+            ),
+            Err(_) => (
+                WorkerExit::Failed {
+                    error_published: false,
+                },
+                true,
+            ),
+        };
+        if timed_out {
+            // The worker may still publish a valid final from the queued audio
+            // and full-context finish decode. Keep the session generation valid
+            // until it exits, then retire it from the cleanup task.
+            self.inner.connected.store(false, Ordering::SeqCst);
+            drop(lifecycle);
+            spawn_finish_cleanup(
+                Arc::downgrade(&self.inner),
+                generation,
+                worker,
+                content_generation,
+            );
+            return;
+        }
+        self.inner.connected.store(false, Ordering::SeqCst);
+        match exit {
+            WorkerExit::Finished => {}
+            WorkerExit::Failed { error_published } => {
+                if !error_published {
+                    let _ = record_failure(
+                        &Arc::downgrade(&self.inner),
+                        generation,
+                        RECOGNITION_UNAVAILABLE,
+                    );
+                }
             }
-        } else if let Some(sender) = self.inner.sender.lock().unwrap().clone() {
-            let _ = sender.send(error_event(RECOGNITION_UNAVAILABLE));
+            WorkerExit::Stopped => {
+                let weak = Arc::downgrade(&self.inner);
+                let _ = record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+            }
+        }
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
+        drop(lifecycle);
+        if let Some(join) = worker.join.take() {
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = join.join();
+            })
+            .await;
         }
     }
 
@@ -502,7 +574,7 @@ impl TinyAsrClient {
         self.inner.connected.store(false, Ordering::SeqCst);
         let worker = self.inner.lifecycle.lock().await.worker.take();
         if let Some(worker) = worker {
-            let _ = worker.commands.send(Command::Stop);
+            let _ = worker.commands.try_send(Command::Stop);
             if let Some(join) = worker.join {
                 let _ = tokio::time::timeout(
                     DISCONNECT_TIMEOUT,
@@ -522,16 +594,42 @@ impl TinyAsrClient {
         Ok(())
     }
 
-    pub fn set_audio_pending_gate(&self, _gate: PendingPcmGate) {}
+    pub fn set_audio_pending_gate(&self, gate: PendingPcmGate) {
+        *self.inner.pending_pcm.lock().unwrap() = gate;
+    }
 
-    pub fn clear_content(&self) -> u64 {
-        self.inner.content_generation.fetch_add(1, Ordering::SeqCst);
-        self.inner
+    pub async fn clear_content(&self) -> u64 {
+        let lifecycle = self.inner.lifecycle.lock().await;
+        let content_generation = self
+            .inner
+            .content_generation
+            .fetch_add(1, Ordering::SeqCst)
+            .wrapping_add(1);
+        let revision = self
+            .inner
             .sender
             .lock()
             .unwrap()
             .as_ref()
-            .map_or(0, ProviderEventSender::advance_content_revision)
+            .map_or(0, ProviderEventSender::advance_content_revision);
+        if let Some(worker) = lifecycle.worker.as_ref() {
+            let (ack, ack_rx) = tokio::sync::oneshot::channel();
+            let _ = tokio::time::timeout(CLEAR_TIMEOUT, async {
+                if worker
+                    .commands
+                    .send(Command::Clear {
+                        content_generation,
+                        ack,
+                    })
+                    .await
+                    .is_ok()
+                {
+                    let _ = ack_rx.await;
+                }
+            })
+            .await;
+        }
+        revision
     }
 
     pub fn content_revision(&self) -> u64 {
@@ -547,36 +645,66 @@ impl TinyAsrClient {
 enum PublishOutcome {
     Sent,
     Skipped,
-    Stop,
+    Stale,
+    Failed,
 }
 
 fn publish_event(
     weak: &Weak<Inner>,
     event: LiveTranslateServerEvent,
-    content_generation: u64,
+    content_generation: Option<u64>,
     generation: u64,
 ) -> PublishOutcome {
     let Some(inner) = weak.upgrade() else {
-        return PublishOutcome::Stop;
+        return PublishOutcome::Stale;
     };
     if inner.generation.load(Ordering::SeqCst) != generation {
-        return PublishOutcome::Stop;
+        return PublishOutcome::Stale;
     }
-    if inner.content_generation.load(Ordering::SeqCst) != content_generation {
+    if content_generation.is_some_and(|content_generation| {
+        inner.content_generation.load(Ordering::SeqCst) != content_generation
+    }) {
         return PublishOutcome::Skipped;
     }
     let Some(sender) = inner.sender.lock().unwrap().clone() else {
         return PublishOutcome::Sent;
     };
     let revision = sender.content_revision();
-    match sender.send_if(event, || {
-        inner.generation.load(Ordering::SeqCst) == generation
-            && inner.content_generation.load(Ordering::SeqCst) == content_generation
-            && sender.content_revision() == revision
-    }) {
-        Ok(()) => PublishOutcome::Sent,
-        Err(_) => PublishOutcome::Stop,
+    let mut admitted = false;
+    let result = sender.send_if(event, || {
+        admitted = inner.generation.load(Ordering::SeqCst) == generation
+            && content_generation.is_none_or(|content_generation| {
+                inner.content_generation.load(Ordering::SeqCst) == content_generation
+            })
+            && (content_generation.is_none() || sender.content_revision() == revision);
+        admitted
+    });
+    match result {
+        Ok(()) if admitted => PublishOutcome::Sent,
+        Ok(()) => {
+            if inner.generation.load(Ordering::SeqCst) != generation {
+                PublishOutcome::Stale
+            } else {
+                PublishOutcome::Skipped
+            }
+        }
+        Err(_) => PublishOutcome::Failed,
     }
+}
+
+fn record_failure(weak: &Weak<Inner>, generation: u64, label: &'static str) -> bool {
+    let Some(inner) = weak.upgrade() else {
+        return false;
+    };
+    if inner.generation.load(Ordering::SeqCst) != generation {
+        return false;
+    }
+    *inner.failure.lock().unwrap() = Some(label);
+    inner.connected.store(false, Ordering::SeqCst);
+    matches!(
+        publish_event(weak, error_event(label), None, generation),
+        PublishOutcome::Sent
+    )
 }
 
 fn next_utterance_id(current: u64) -> u64 {
@@ -596,7 +724,7 @@ fn publish_events(
     events: Vec<Event>,
     content_generation: u64,
     generation: u64,
-) -> bool {
+) -> Result<(), PublishOutcome> {
     for event in events {
         let Some(mapped) = map_event(&event) else {
             continue;
@@ -611,10 +739,11 @@ fn publish_events(
                     text: text.clone(),
                     language: Some(source_language.to_owned()),
                 };
-                match publish_event(weak, event, content_generation, generation) {
+                match publish_event(weak, event, Some(content_generation), generation) {
                     PublishOutcome::Sent => *pending_draft = Some(text),
                     PublishOutcome::Skipped => {}
-                    PublishOutcome::Stop => return false,
+                    PublishOutcome::Stale => return Err(PublishOutcome::Stale),
+                    PublishOutcome::Failed => return Err(PublishOutcome::Failed),
                 }
             }
             MappedEvent::Final(text) => {
@@ -628,15 +757,16 @@ fn publish_events(
                     text,
                     language: Some(source_language.to_owned()),
                 };
-                match publish_event(weak, event, content_generation, generation) {
+                match publish_event(weak, event, Some(content_generation), generation) {
                     PublishOutcome::Sent => *pending_draft = None,
                     PublishOutcome::Skipped => {}
-                    PublishOutcome::Stop => return false,
+                    PublishOutcome::Stale => return Err(PublishOutcome::Stale),
+                    PublishOutcome::Failed => return Err(PublishOutcome::Failed),
                 }
             }
         }
     }
-    true
+    Ok(())
 }
 
 fn generation_is_current(weak: &Weak<Inner>, generation: u64) -> bool {
@@ -654,10 +784,59 @@ struct WorkerContext {
     models: Arc<dyn ScribeModels>,
     lang: String,
     context_phrases: Vec<String>,
-    commands: std::sync::mpsc::Receiver<Command>,
+    commands: tokio::sync::mpsc::Receiver<Command>,
     generation: u64,
     ready_tx: tokio::sync::oneshot::Sender<Result<(), &'static str>>,
-    done_tx: tokio::sync::oneshot::Sender<()>,
+    done_tx: tokio::sync::oneshot::Sender<WorkerExit>,
+}
+
+fn open_scribe_session<'a>(
+    models: &'a dyn ScribeModels,
+    lang: &str,
+    context_phrases: &[String],
+) -> Result<Box<dyn ScribeSession + 'a>, &'static str> {
+    let mut session = models
+        .open_session(lang)
+        .map_err(|_| RECOGNITION_UNAVAILABLE)?;
+    let phrases: Vec<&str> = context_phrases.iter().map(String::as_str).collect();
+    session.set_context_phrases(&phrases, DEFAULT_CONTEXT_SCORE);
+    Ok(session)
+}
+
+fn spawn_finish_cleanup(
+    weak: Weak<Inner>,
+    generation: u64,
+    mut worker: Worker,
+    content_generation: u64,
+) {
+    tokio::spawn(async move {
+        let _ = worker
+            .commands
+            .send(Command::Finish { content_generation })
+            .await;
+        let exit = (&mut worker.done).await.ok();
+        if let Some(inner) = weak.upgrade() {
+            if inner.generation.load(Ordering::SeqCst) == generation {
+                if matches!(
+                    exit,
+                    Some(WorkerExit::Failed {
+                        error_published: false
+                    })
+                ) {
+                    let _ = record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                }
+                if inner.generation.load(Ordering::SeqCst) == generation {
+                    inner.generation.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        }
+        if let Some(join) = worker.join.take() {
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = join.join();
+            })
+            .await;
+        }
+    });
 }
 
 fn worker_main(worker: WorkerContext) {
@@ -666,7 +845,7 @@ fn worker_main(worker: WorkerContext) {
         models,
         lang,
         context_phrases,
-        commands,
+        mut commands,
         generation,
         ready_tx,
         done_tx,
@@ -678,37 +857,36 @@ fn worker_main(worker: WorkerContext) {
         let _ = ready_tx.send(Err(RECOGNITION_UNAVAILABLE));
         return;
     };
-    let mut session = match models.open_session(&lang) {
-        Ok(session) => session,
-        Err(_) => {
-            let _ = ready_tx.send(Err(RECOGNITION_UNAVAILABLE));
+    let mut session = match open_scribe_session(models.as_ref(), &lang, &context_phrases) {
+        Ok(session) => Some(session),
+        Err(label) => {
+            let _ = ready_tx.send(Err(label));
             return;
         }
     };
-    let phrases: Vec<&str> = context_phrases.iter().map(String::as_str).collect();
-    session.set_context_phrases(&phrases, DEFAULT_CONTEXT_SCORE);
     let _ = ready_tx.send(Ok(()));
     let mut current_id = 1u64;
     let mut pending_draft: Option<String> = None;
     let mut last_content_generation = current_content_generation(&weak).unwrap_or(0);
-    loop {
+    let exit = loop {
         if !generation_is_current(&weak, generation) {
-            break;
+            break WorkerExit::Stopped;
         }
-        let Ok(command) = commands.recv() else {
-            break;
+        let Some(command) = commands.blocking_recv() else {
+            break WorkerExit::Stopped;
         };
         if !generation_is_current(&weak, generation) {
-            break;
+            break WorkerExit::Stopped;
         }
         match command {
-            Command::Stop => break,
+            Command::Stop => break WorkerExit::Stopped,
             Command::Audio {
                 samples,
                 content_generation,
+                _pending,
             } => {
                 let Some(current) = current_content_generation(&weak) else {
-                    break;
+                    break WorkerExit::Stopped;
                 };
                 if content_generation != current {
                     continue;
@@ -717,8 +895,13 @@ fn worker_main(worker: WorkerContext) {
                     pending_draft = None;
                     last_content_generation = content_generation;
                 }
-                let events = session.push(&samples);
-                if !publish_events(
+                let Some(active) = session.as_mut() else {
+                    let error_published =
+                        record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                    break WorkerExit::Failed { error_published };
+                };
+                let events = active.push(&samples);
+                match publish_events(
                     &weak,
                     &source_language,
                     &mut current_id,
@@ -727,55 +910,108 @@ fn worker_main(worker: WorkerContext) {
                     content_generation,
                     generation,
                 ) {
-                    break;
+                    Ok(()) => {}
+                    Err(PublishOutcome::Stale) => break WorkerExit::Stopped,
+                    Err(_) => {
+                        let error_published =
+                            record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                        break WorkerExit::Failed { error_published };
+                    }
+                }
+            }
+            Command::Clear {
+                content_generation,
+                ack,
+            } => {
+                session = None;
+                match open_scribe_session(models.as_ref(), &lang, &context_phrases) {
+                    Ok(reopened) => {
+                        session = Some(reopened);
+                        current_id = 1;
+                        pending_draft = None;
+                        last_content_generation =
+                            current_content_generation(&weak).unwrap_or(content_generation);
+                        let _ = ack.send(());
+                    }
+                    Err(_) => {
+                        let error_published =
+                            record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                        let _ = ack.send(());
+                        break WorkerExit::Failed { error_published };
+                    }
                 }
             }
             Command::Finish { content_generation } => {
                 let Some(current) = current_content_generation(&weak) else {
-                    break;
+                    break WorkerExit::Stopped;
                 };
                 if content_generation != current || content_generation != last_content_generation {
                     pending_draft = None;
                 }
-                let events = session.finish();
-                let published = publish_events(
-                    &weak,
-                    &source_language,
-                    &mut current_id,
-                    &mut pending_draft,
-                    events,
-                    content_generation,
-                    generation,
-                );
-                if published {
+                let Some(active) = session.as_mut() else {
+                    let error_published =
+                        record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                    break WorkerExit::Failed { error_published };
+                };
+                let events = active.finish();
+                let finished = (|| -> Result<(), PublishOutcome> {
+                    publish_events(
+                        &weak,
+                        &source_language,
+                        &mut current_id,
+                        &mut pending_draft,
+                        events,
+                        content_generation,
+                        generation,
+                    )?;
                     if let Some(text) = pending_draft.take() {
                         if !text.is_empty() {
                             let utterance_id = current_id;
-                            let _ = publish_event(
+                            match publish_event(
                                 &weak,
                                 LiveTranslateServerEvent::SourceUtteranceFinal {
                                     utterance_id,
                                     text,
                                     language: Some(source_language.clone()),
                                 },
-                                content_generation,
+                                Some(content_generation),
                                 generation,
-                            );
+                            ) {
+                                PublishOutcome::Sent | PublishOutcome::Skipped => {}
+                                PublishOutcome::Stale => return Err(PublishOutcome::Stale),
+                                PublishOutcome::Failed => return Err(PublishOutcome::Failed),
+                            }
                         }
                     }
-                    let _ = publish_event(
+                    // Lifecycle events only depend on the session generation,
+                    // so a concurrent content clear cannot drop SessionFinished.
+                    match publish_event(
                         &weak,
                         LiveTranslateServerEvent::SessionFinished,
-                        content_generation,
+                        None,
                         generation,
-                    );
+                    ) {
+                        PublishOutcome::Sent => Ok(()),
+                        PublishOutcome::Stale => Err(PublishOutcome::Stale),
+                        PublishOutcome::Skipped | PublishOutcome::Failed => {
+                            Err(PublishOutcome::Failed)
+                        }
+                    }
+                })();
+                match finished {
+                    Ok(()) => break WorkerExit::Finished,
+                    Err(PublishOutcome::Stale) => break WorkerExit::Stopped,
+                    Err(_) => {
+                        let error_published =
+                            record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                        break WorkerExit::Failed { error_published };
+                    }
                 }
-                break;
             }
         }
-    }
+    };
     drop(session);
-    let _ = done_tx.send(());
+    let _ = done_tx.send(exit);
 }
 
 fn error_event(label: &str) -> LiveTranslateServerEvent {
@@ -884,9 +1120,48 @@ mod tests {
         assert!(!model_has_language(&langs, "fr"));
     }
 
+    struct TestGate {
+        open: Mutex<bool>,
+        released: std::sync::Condvar,
+    }
+
+    impl TestGate {
+        fn open() -> Arc<Self> {
+            Arc::new(Self {
+                open: Mutex::new(true),
+                released: std::sync::Condvar::new(),
+            })
+        }
+
+        fn closed() -> Arc<Self> {
+            Arc::new(Self {
+                open: Mutex::new(false),
+                released: std::sync::Condvar::new(),
+            })
+        }
+
+        fn close(&self) {
+            *self.open.lock().unwrap() = false;
+        }
+
+        fn wait(&self) {
+            let mut open = self.open.lock().unwrap();
+            while !*open {
+                open = self.released.wait(open).unwrap();
+            }
+        }
+
+        fn release(&self) {
+            *self.open.lock().unwrap() = true;
+            self.released.notify_all();
+        }
+    }
+
     struct FakeStats {
         load_count: AtomicUsize,
         opened_count: AtomicUsize,
+        push_entered: AtomicUsize,
+        finish_entered: AtomicUsize,
         phrase_calls: Mutex<Vec<(Vec<String>, f32)>>,
     }
 
@@ -895,6 +1170,8 @@ mod tests {
             Self {
                 load_count: AtomicUsize::new(0),
                 opened_count: AtomicUsize::new(0),
+                push_entered: AtomicUsize::new(0),
+                finish_entered: AtomicUsize::new(0),
                 phrase_calls: Mutex::new(Vec::new()),
             }
         }
@@ -905,28 +1182,43 @@ mod tests {
         resolve_error: Option<&'static str>,
         load_error: Option<&'static str>,
         finish_commits: bool,
+        push_gate: Option<Arc<TestGate>>,
+        finish_gate: Option<Arc<TestGate>>,
         stats: Arc<FakeStats>,
         loaded: Mutex<Vec<Weak<FakeModels>>>,
     }
 
     impl FakeBackend {
         fn new(langs: &[&str]) -> Arc<Self> {
-            Arc::new(Self {
-                langs: langs.iter().map(|lang| (*lang).to_string()).collect(),
-                resolve_error: None,
-                load_error: None,
-                finish_commits: false,
-                stats: Arc::new(FakeStats::default()),
-                loaded: Mutex::new(Vec::new()),
-            })
+            Self::build(langs, false, None, None)
         }
 
         fn with_finish_commits(langs: &[&str]) -> Arc<Self> {
+            Self::build(langs, true, None, None)
+        }
+
+        fn gated(
+            langs: &[&str],
+            finish_commits: bool,
+            push_gate: Option<Arc<TestGate>>,
+            finish_gate: Option<Arc<TestGate>>,
+        ) -> Arc<Self> {
+            Self::build(langs, finish_commits, push_gate, finish_gate)
+        }
+
+        fn build(
+            langs: &[&str],
+            finish_commits: bool,
+            push_gate: Option<Arc<TestGate>>,
+            finish_gate: Option<Arc<TestGate>>,
+        ) -> Arc<Self> {
             Arc::new(Self {
                 langs: langs.iter().map(|lang| (*lang).to_string()).collect(),
                 resolve_error: None,
                 load_error: None,
-                finish_commits: true,
+                finish_commits,
+                push_gate,
+                finish_gate,
                 stats: Arc::new(FakeStats::default()),
                 loaded: Mutex::new(Vec::new()),
             })
@@ -963,6 +1255,8 @@ mod tests {
     struct FakeModels {
         langs: Vec<String>,
         finish_commits: bool,
+        push_gate: Option<Arc<TestGate>>,
+        finish_gate: Option<Arc<TestGate>>,
         stats: Arc<FakeStats>,
     }
 
@@ -976,6 +1270,8 @@ mod tests {
             Ok(Box::new(FakeSession {
                 lang: lang.to_string(),
                 finish_commits: self.finish_commits,
+                push_gate: self.push_gate.clone(),
+                finish_gate: self.finish_gate.clone(),
                 stats: Arc::clone(&self.stats),
             }))
         }
@@ -984,6 +1280,8 @@ mod tests {
     struct FakeSession {
         lang: String,
         finish_commits: bool,
+        push_gate: Option<Arc<TestGate>>,
+        finish_gate: Option<Arc<TestGate>>,
         stats: Arc<FakeStats>,
     }
 
@@ -996,6 +1294,10 @@ mod tests {
         }
 
         fn push(&mut self, samples: &[f32]) -> Vec<Event> {
+            self.stats.push_entered.fetch_add(1, Ordering::SeqCst);
+            if let Some(gate) = &self.push_gate {
+                gate.wait();
+            }
             let tag = samples.first().copied().unwrap_or(0.0);
             if tag < 0.15 {
                 vec![Event::Partial {
@@ -1020,6 +1322,10 @@ mod tests {
         }
 
         fn finish(&mut self) -> Vec<Event> {
+            self.stats.finish_entered.fetch_add(1, Ordering::SeqCst);
+            if let Some(gate) = &self.finish_gate {
+                gate.wait();
+            }
             if self.finish_commits {
                 vec![Event::Commit(vec![word(
                     &format!("final-{}", self.lang),
@@ -1047,6 +1353,8 @@ mod tests {
             let models = Arc::new(FakeModels {
                 langs: self.langs.clone(),
                 finish_commits: self.finish_commits,
+                push_gate: self.push_gate.clone(),
+                finish_gate: self.finish_gate.clone(),
                 stats: Arc::clone(&self.stats),
             });
             self.loaded.lock().unwrap().push(Arc::downgrade(&models));
@@ -1067,6 +1375,16 @@ mod tests {
             .await
             .expect("timed out waiting for provider event")
             .expect("provider event channel closed")
+    }
+
+    async fn wait_until(mut condition: impl FnMut() -> bool) {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while !condition() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("condition timed out");
     }
 
     fn connect_with_events(
@@ -1669,6 +1987,277 @@ mod tests {
         assert!(matches!(
             client.send_audio(&pcm(0.1)).await,
             Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_recognition_unavailable"
+        ));
+    }
+
+    #[tokio::test]
+    async fn clear_content_reopens_session_and_resets_utterance_identity() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_and_phrases_for_test(
+            SourceLanguage::English,
+            runtime,
+            vec!["Kubernetes".into()],
+        );
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let language = Some(SourceLanguage::English.raw_value().to_owned());
+
+        client.send_audio(&pcm(0.3)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: language.clone(),
+            }
+        );
+        client.send_audio(&pcm(0.1)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft {
+                utterance_id: 2,
+                text: "hello world".into(),
+                language: language.clone(),
+            }
+        );
+
+        assert_eq!(client.clear_content().await, 1);
+        assert_eq!(backend.stats.opened_count.load(Ordering::SeqCst), 2);
+        let calls = backend.stats.phrase_calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[1].0, vec!["Kubernetes".to_string()]);
+        assert_eq!(calls[1].1, tinyasr::DEFAULT_CONTEXT_SCORE);
+
+        client.send_audio(&pcm(0.3)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language,
+            }
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn audio_queued_before_clear_is_dropped_and_old_session_is_discarded() {
+        let push_gate = TestGate::open();
+        let backend = FakeBackend::gated(&["en"], false, Some(push_gate.clone()), None);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_and_phrases_for_test(
+            SourceLanguage::English,
+            runtime,
+            vec!["Mimi".into()],
+        );
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let language = Some(SourceLanguage::English.raw_value().to_owned());
+
+        client.send_audio(&pcm(0.3)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: language.clone(),
+            }
+        );
+        push_gate.close();
+        client.send_audio(&pcm(0.1)).await.unwrap();
+        wait_until(|| backend.stats.push_entered.load(Ordering::SeqCst) >= 2).await;
+
+        let clearing = client.clone();
+        let clear = tokio::spawn(async move { clearing.clear_content().await });
+        wait_until(|| client.inner.content_generation.load(Ordering::SeqCst) == 1).await;
+        push_gate.release();
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(2), clear)
+                .await
+                .unwrap()
+                .unwrap(),
+            1
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), receiver.recv())
+                .await
+                .is_err(),
+            "stale audio must not publish after clear_content"
+        );
+        assert_eq!(backend.stats.opened_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.stats.phrase_calls.lock().unwrap().len(), 2);
+
+        client.send_audio(&pcm(0.3)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language,
+            }
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn send_audio_backpressures_at_the_bounded_queue_and_holds_pending_gate() {
+        let push_gate = TestGate::closed();
+        let backend = FakeBackend::gated(&["en"], false, Some(push_gate.clone()), None);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let pending = PendingPcmGate::default();
+        client.set_audio_pending_gate(pending.clone());
+
+        client.send_audio(&pcm(0.5)).await.unwrap();
+        wait_until(|| backend.stats.push_entered.load(Ordering::SeqCst) >= 1).await;
+        for _ in 0..AUDIO_QUEUE_CAPACITY {
+            client.send_audio(&pcm(0.5)).await.unwrap();
+        }
+        assert_eq!(pending.pending_count(), AUDIO_QUEUE_CAPACITY + 1);
+
+        let blocked_client = client.clone();
+        let blocked = tokio::spawn(async move { blocked_client.send_audio(&pcm(0.5)).await });
+        wait_until(|| pending.pending_count() == AUDIO_QUEUE_CAPACITY + 2).await;
+        assert!(!blocked.is_finished());
+
+        push_gate.release();
+        tokio::time::timeout(Duration::from_secs(2), blocked)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        wait_until(|| pending.pending_count() == 0).await;
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn finish_timeout_allows_a_late_valid_final_before_retiring_generation() {
+        let finish_gate = TestGate::closed();
+        let backend = FakeBackend::gated(&["en"], true, None, Some(finish_gate.clone()));
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+
+        let finishing_client = client.clone();
+        let finishing = tokio::spawn(async move {
+            finishing_client.finish(Duration::from_millis(50)).await;
+        });
+        wait_until(|| backend.stats.finish_entered.load(Ordering::SeqCst) >= 1).await;
+        tokio::time::timeout(Duration::from_secs(2), finishing)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(client.ping(Duration::from_millis(10)).await.is_err());
+
+        finish_gate.release();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "final-en".into(),
+                language: Some(SourceLanguage::English.raw_value().to_owned()),
+            }
+        );
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionFinished
+        );
+        wait_until(|| client.inner.generation.load(Ordering::SeqCst) == 2).await;
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn session_finished_is_not_gated_by_content_generation() {
+        let finish_gate = TestGate::closed();
+        let backend = FakeBackend::gated(&["en"], true, None, Some(finish_gate.clone()));
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        client.send_audio(&pcm(0.1)).await.unwrap();
+        assert!(matches!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft { .. }
+        ));
+
+        let finishing_client = client.clone();
+        let finishing = tokio::spawn(async move {
+            finishing_client.finish(Duration::from_secs(2)).await;
+        });
+        wait_until(|| backend.stats.finish_entered.load(Ordering::SeqCst) >= 1).await;
+        let sender = client.inner.sender.lock().unwrap().clone().unwrap();
+        sender.advance_content_revision();
+        client
+            .inner
+            .content_generation
+            .fetch_add(1, Ordering::SeqCst);
+        finish_gate.release();
+        tokio::time::timeout(Duration::from_secs(2), finishing)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionFinished
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn publish_backpressure_fails_worker_and_finish_does_not_claim_success() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (sender, mut receiver) = provider_event_channel();
+        client.set_event_sender(sender.clone());
+        client.connect().await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        while sender
+            .send(LiveTranslateServerEvent::SessionCreated)
+            .is_ok()
+        {}
+        client.send_audio(&pcm(0.1)).await.unwrap();
+        wait_until(|| !client.inner.connected.load(Ordering::SeqCst)).await;
+        assert_eq!(
+            *client.inner.failure.lock().unwrap(),
+            Some(RECOGNITION_UNAVAILABLE)
+        );
+
+        client.finish(Duration::from_secs(2)).await;
+        while let Ok(event) = receiver.try_recv() {
+            assert!(!matches!(event, LiveTranslateServerEvent::SessionFinished));
+        }
+        assert!(client.ping(Duration::from_millis(10)).await.is_err());
+        assert!(matches!(
+            client.send_audio(&pcm(0.1)).await,
+            Err(RecognitionClientError::TinyAsr(label)) if label == RECOGNITION_UNAVAILABLE
         ));
     }
 }

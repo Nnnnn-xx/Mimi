@@ -1,4 +1,13 @@
+import { I18N } from "../../../../../lib/i18n";
+import { languageActionErrorMessage } from "../../../../../lib/providers/connectionDiagnostics";
 import { SOURCE_LANGUAGE_DISPLAY_NAMES, type TinyAsrLanguage, type TinyAsrPackStatus } from "../../../../../lib/types";
+
+export function packErrorMessage(error: unknown, fallback: string): string {
+  const label = error instanceof Error ? error.message : error;
+  if (label === "tinyasr_pack_download_busy" || label === "tinyasr_pack_downloading") return I18N.settings.tinyAsrDownloadBusy;
+  if (label === "tinyasr_pack_checksum_mismatch") return I18N.settings.tinyAsrChecksumFailed;
+  return languageActionErrorMessage(error, fallback);
+}
 
 export interface TinyAsrPackGroup {
   id: string;

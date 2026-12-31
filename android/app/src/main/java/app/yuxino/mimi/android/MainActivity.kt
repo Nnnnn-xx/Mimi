@@ -35,10 +35,9 @@ import app.yuxino.mimi.android.localization.languageDisplayName
 import app.yuxino.mimi.android.onboarding.FirstRunGuide
 import app.yuxino.mimi.android.presets.LanguagePreset
 import app.yuxino.mimi.android.presets.PresetImport
-import app.yuxino.mimi.android.provider.NativeRuntimeConfiguration
 import app.yuxino.mimi.android.provider.TinyAsrLanguageAction
 import app.yuxino.mimi.android.provider.TinyAsrPackController
-import app.yuxino.mimi.android.provider.parseTinyAsrSupport
+import app.yuxino.mimi.android.provider.TinyAsrSupportSnapshot
 import app.yuxino.mimi.android.provider.tinyAsrLanguageAction
 import app.yuxino.mimi.android.provider.tinyAsrStatusResource
 import app.yuxino.mimi.android.provider.tinyAsrStorageRoot
@@ -492,11 +491,15 @@ class MainActivity : AppCompatActivity() {
         val qwenMtModel = SettingsStore.qwenMtModel(this)
         val choices = if (source) provider.sourcesForTranslation(translation, mode, speech.xaiSpeechMode, speech.speechTranslationMode, qwenMtModel, effectiveTarget)
             else provider.targetsForLanguageSelection(effectiveSource, translation, mode, speech.xaiSpeechMode, speech.speechTranslationMode, qwenMtModel)
-        val tinyAsrSupport = if (source && provider == app.yuxino.mimi.android.provider.ServiceProvider.TINY_ASR) {
-            runCatching {
-                parseTinyAsrSupport(NativeRuntimeConfiguration.tinyAsrSupport(tinyAsrStorageRoot(filesDir)))
-            }.getOrNull()
-        } else null
+        val tinyAsr = source && provider == app.yuxino.mimi.android.provider.ServiceProvider.TINY_ASR
+        var tinyAsrSupport: TinyAsrSupportSnapshot? = null
+        fun languageText(base: String, code: String, support: TinyAsrSupportSnapshot?): String {
+            val pack = support?.forSource(code) ?: return base
+            val statusText = if (pack.downloading) {
+                "${getString(tinyAsrStatusResource(pack.status))} ${pack.progressPercent}%"
+            } else getString(tinyAsrStatusResource(pack.status))
+            return "$base · $statusText"
+        }
         val dialog = BottomSheetDialog(this)
         val content = layoutInflater.inflate(R.layout.language_sheet, FrameLayout(this), false)
         content.findViewById<LinearLayout>(R.id.language_help_heading).addView(HelpUi.heading(this,
@@ -505,18 +508,13 @@ class MainActivity : AppCompatActivity() {
         val options = content.findViewById<LinearLayout>(R.id.language_options)
         val presets = if (!source && speech.speechTranslationMode == "simultaneous")
             LanguagePreset.savedTargets(noBackupFilesDir, provider) else emptySet()
+        val rows = linkedMapOf<String, MaterialButton>()
+        val baseLabels = mutableMapOf<String, String>()
         for (code in choices.sortedByDescending { it in presets }) {
-            val pack = tinyAsrSupport?.forSource(code)
             val baseLabel = if (code in presets) "★ " + languageLabel(code) else languageLabel(code)
-            val statusSuffix = pack?.let { current ->
-                val statusText = if (current.downloading) {
-                    "${getString(tinyAsrStatusResource(current.status))} ${current.progressPercent}%"
-                } else getString(tinyAsrStatusResource(current.status))
-                " · $statusText"
-            }.orEmpty()
             val row = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
                 tag = "language-$code"
-                text = baseLabel + statusSuffix
+                text = baseLabel
                 isAllCaps = false
                 textSize = 16f
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -532,6 +530,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 setOnClickListener {
                     dialog.dismiss()
+                    val pack = tinyAsrSupport?.forSource(code)
                     if (provider == app.yuxino.mimi.android.provider.ServiceProvider.TINY_ASR &&
                         tinyAsrLanguageAction(pack) == TinyAsrLanguageAction.OPEN_MODELS) {
                         if (code != selected) {
@@ -560,6 +559,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+            rows[code] = row
+            baseLabels[code] = baseLabel
             options.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT))
         }
@@ -567,6 +568,19 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
         dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?.backgroundTintList = ContextCompat.getColorStateList(this, R.color.mimi_bg)
+        if (tinyAsr) {
+            TinyAsrPackController(tinyAsrStorageRoot(filesDir)).supportAsync { result ->
+                val snapshot = result.getOrNull() ?: return@supportAsync
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
+                    tinyAsrSupport = snapshot
+                    for ((code, row) in rows) {
+                        if (!row.isAttachedToWindow) continue
+                        row.text = languageText(baseLabels.getValue(code), code, snapshot)
+                    }
+                }
+            }
+        }
     }
 
     private fun effectiveLanguages(): Pair<String, String> {

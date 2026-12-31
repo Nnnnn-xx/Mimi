@@ -456,19 +456,30 @@ class ServiceSettingsActivity : AppCompatActivity() {
     private fun resolveTinyAsrSource(): String {
         val raw = SettingsStore.sourceLang(this)
         return runCatching {
+            val translation = profileId?.let { SettingsStore.profileTextTranslationProvider(this, it) }
+                ?: SettingsStore.textTranslationProvider(this)
+            val qwenMtModel = profileId?.let { SettingsStore.profileQwenMtModel(this, it) }
+                ?: SettingsStore.qwenMtModel(this)
             provider.normalize(
-                raw, "original", TextTranslationProvider.NONE,
+                raw, SettingsStore.targetLang(this), translation,
                 saved.alibabaRealtimeMode, saved.xaiSpeechMode, saved.speechTranslationMode,
-                SettingsStore.qwenMtModel(this),
+                qwenMtModel,
             ).first
         }.getOrElse { raw }
     }
 
+    private var tinyAsrRefresh = 0
+
     private fun refreshTinyAsr() {
         val controller = tinyAsrController ?: return
-        runCatching { controller.support() }
-            .onSuccess { if (!isDestroyed) renderTinyAsr(it) }
-            .onFailure { tinyAsrStatusView?.text = getString(R.string.speech_tinyasr_load_failed) }
+        val request = ++tinyAsrRefresh
+        controller.supportAsync { result ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed || request != tinyAsrRefresh) return@runOnUiThread
+                result.onSuccess { renderTinyAsr(it) }
+                    .onFailure { tinyAsrStatusView?.text = getString(R.string.speech_tinyasr_load_failed) }
+            }
+        }
     }
 
     private fun renderTinyAsr(support: TinyAsrSupportSnapshot) {

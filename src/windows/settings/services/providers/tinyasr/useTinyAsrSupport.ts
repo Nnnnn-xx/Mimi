@@ -7,6 +7,7 @@ import type { SettingsSnapshot, TinyAsrPackEvent, TinyAsrSupport } from "../../.
 import { useSettingsToast } from "../../../feedback/useSettingsToast";
 
 export function applyTinyAsrPackEvent(support: TinyAsrSupport, event: TinyAsrPackEvent): TinyAsrSupport {
+  if (event.revision < support.revision) return support;
   const installed = event.status === "installed";
   const downloading = event.status === "downloading";
   return {
@@ -62,7 +63,11 @@ export function useTinyAsrSupport(visible: boolean): TinyAsrSupportState {
     if (!context.visible || currentContext.current !== context) return Promise.resolve();
     const request = ++generation.current;
     return getTinyAsrSupport().then(result => {
-      if (request === generation.current) { setSupport(result); setFailed(false); setSettledContext(context); }
+      if (request === generation.current) {
+        setSupport(previous => previous && previous.revision > result.revision ? previous : result);
+        setFailed(false);
+        setSettledContext(context);
+      }
     }).catch(() => {
       if (request === generation.current) {
         setSupport(null);

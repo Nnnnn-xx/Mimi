@@ -5,7 +5,6 @@ import { profileSelectionChangesSettings } from "../../../lib/profiles/profileLa
 import {
   credentialStateForTarget,
   isCustomSpeechProvider,
-  isOnDeviceProvider,
   textTranslationForProfile,
 } from "../../../lib/providers/providerCapabilities";
 import { speechRecognitionDisplayName } from "../../../lib/providers/speechRecognitionName";
@@ -15,6 +14,7 @@ import {
   TARGET_LANGUAGE_DISPLAY_NAMES,
   type CredentialState,
   type ServiceProfile,
+  type ServiceProvider,
   type SettingsSnapshot,
 } from "../../../lib/types";
 import { SettingsActionMenu } from "../controls/SettingsActionMenu";
@@ -85,7 +85,7 @@ export function ServiceProfileList({
               profile.languagePreset?.targetLanguage ?? settings.targetLanguage,
             );
             const currentLabel = credentialState === "present" ? I18N.settings.activeProfile : I18N.settings.currentProfile;
-            const credentialLabel = credentialStateText(credentialState, isOnDeviceProvider(profile.provider));
+            const credentialLabel = credentialStateText(credentialState, profile.provider);
             return (
               <div
                 className="service-row"
@@ -107,7 +107,7 @@ export function ServiceProfileList({
                       )}
                       {credentialState !== "present" && (
                         <span className="service-row__state">
-                          <CredentialBadge state={credentialState} nativeSpeech={isOnDeviceProvider(profile.provider)} />
+                          <CredentialBadge state={credentialState} provider={profile.provider} />
                         </span>
                       )}
                     </span>
@@ -192,7 +192,7 @@ function ProfileTranslationRoute({ profile }: { profile: ServiceProfile }) {
   );
 }
 
-export function CredentialBadge({ state, nativeSpeech = false }: { state: CredentialState; nativeSpeech?: boolean }) {
-  const label = credentialStateText(state, nativeSpeech);
+export function CredentialBadge({ state, provider }: { state: CredentialState; provider?: ServiceProvider }) {
+  const label = credentialStateText(state, provider);
   return <span className="credential-badge" data-state={state} aria-label={label}>{label}</span>;
 }

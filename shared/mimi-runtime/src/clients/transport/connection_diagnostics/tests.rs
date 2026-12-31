@@ -220,9 +220,26 @@ fn tiny_asr_preparation_and_probe_labels_keep_pack_reasons() {
             "tinyasr_recognition_unavailable",
             ConnectionCheckReason::TinyAsrRecognitionUnavailable,
         ),
+        ("tinyasr_not_connected", ConnectionCheckReason::Unreachable),
     ] {
         assert_eq!(preparation_failure(label).reason, Some(reason), "{label}");
+        assert_eq!(
+            recognition_reason(&RecognitionClientError::TinyAsr(label.into())),
+            reason,
+            "{label}"
+        );
     }
+    assert_eq!(
+        tiny_asr_reason("tinyasr_unknown_label"),
+        ConnectionCheckReason::TinyAsrRecognitionUnavailable
+    );
+    assert_eq!(
+        qwen_reason(&QwenMTClientError::RequestFailed {
+            status_code: 503,
+            message: "tinyasr_not_connected".into(),
+        }),
+        ConnectionCheckReason::Unreachable
+    );
 }
 
 #[test]
