@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">Đang tải xuống</string>
     <string name="speech_tinyasr_pack_installed">Đã cài đặt</string>
     <string name="speech_tinyasr_pack_size">Kích thước</string>
+    <string name="speech_tinyasr_download">Tải xuống</string>
+    <string name="speech_tinyasr_cancel_download">Hủy</string>
+    <string name="speech_tinyasr_delete_pack">Xóa</string>
+    <string name="speech_tinyasr_host">Đã tải từ %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="speech_tinyasr_download_failed">Tải xuống thất bại. Kiểm tra kết nối và thử lại.</string>
+    <string name="speech_tinyasr_checksum_failed">Tệp đã tải bị hỏng. Hãy thử lại.</string>
+    <string name="speech_tinyasr_busy">Một gói ngôn ngữ khác đang được tải xuống. Hãy đợi hoàn tất.</string>
     <string name="speech_tinyasr_loading">Đang kiểm tra gói ngôn ngữ…</string>
     <string name="speech_tinyasr_load_failed">Không thể kiểm tra gói ngôn ngữ. Hãy thử lại.</string>
     <string name="speech_tinyasr_unavailable">TinyAsr không khả dụng trên thiết bị này.</string>

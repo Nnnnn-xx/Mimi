@@ -3170,6 +3170,230 @@
         "ar": "الحجم"
       }
     },
+    "speechTinyAsrDownload": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_download",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "下载",
+        "zh-TW": "下載",
+        "en": "Download",
+        "ja": "ダウンロード",
+        "de": "Herunterladen",
+        "ko": "다운로드",
+        "fr": "Télécharger",
+        "th": "ดาวน์โหลด",
+        "ru": "Скачать",
+        "es": "Descargar",
+        "pt-BR": "Baixar",
+        "it": "Scarica",
+        "vi": "Tải xuống",
+        "id": "Unduh",
+        "tr": "İndir",
+        "pl": "Pobierz",
+        "nl": "Downloaden",
+        "uk": "Завантажити",
+        "ar": "تنزيل"
+      }
+    },
+    "speechTinyAsrCancelDownload": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_cancel_download",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "取消",
+        "zh-TW": "取消",
+        "en": "Cancel",
+        "ja": "キャンセル",
+        "de": "Abbrechen",
+        "ko": "취소",
+        "fr": "Annuler",
+        "th": "ยกเลิก",
+        "ru": "Отмена",
+        "es": "Cancelar",
+        "pt-BR": "Cancelar",
+        "it": "Annulla",
+        "vi": "Hủy",
+        "id": "Batal",
+        "tr": "İptal",
+        "pl": "Anuluj",
+        "nl": "Annuleren",
+        "uk": "Скасувати",
+        "ar": "إلغاء"
+      }
+    },
+    "speechTinyAsrDeletePack": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_delete_pack",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "删除",
+        "zh-TW": "刪除",
+        "en": "Delete",
+        "ja": "削除",
+        "de": "Löschen",
+        "ko": "삭제",
+        "fr": "Supprimer",
+        "th": "ลบ",
+        "ru": "Удалить",
+        "es": "Eliminar",
+        "pt-BR": "Excluir",
+        "it": "Elimina",
+        "vi": "Xóa",
+        "id": "Hapus",
+        "tr": "Sil",
+        "pl": "Usuń",
+        "nl": "Verwijderen",
+        "uk": "Видалити",
+        "ar": "حذف"
+      }
+    },
+    "speechTinyAsrHost": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_host",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "下载来源：%1$s",
+        "zh-TW": "下載來源：%1$s",
+        "en": "Downloaded from %1$s",
+        "ja": "ダウンロード元: %1$s",
+        "de": "Heruntergeladen von %1$s",
+        "ko": "다운로드 출처: %1$s",
+        "fr": "Téléchargé depuis %1$s",
+        "th": "ดาวน์โหลดจาก %1$s",
+        "ru": "Загружено с %1$s",
+        "es": "Descargado desde %1$s",
+        "pt-BR": "Baixado de %1$s",
+        "it": "Scaricato da %1$s",
+        "vi": "Đã tải từ %1$s",
+        "id": "Diunduh dari %1$s",
+        "tr": "%1$s kaynağından indirildi",
+        "pl": "Pobrano z %1$s",
+        "nl": "Gedownload van %1$s",
+        "uk": "Завантажено з %1$s",
+        "ar": "تم التنزيل من %1$s"
+      }
+    },
+    "speechTinyAsrProgress": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_progress",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "%1$d%% · %2$s / %3$s",
+        "zh-TW": "%1$d%% · %2$s / %3$s",
+        "en": "%1$d%% · %2$s of %3$s",
+        "ja": "%1$d%% · %2$s / %3$s",
+        "de": "%1$d%% · %2$s von %3$s",
+        "ko": "%1$d%% · %2$s / %3$s",
+        "fr": "%1$d%% · %2$s sur %3$s",
+        "th": "%1$d%% · %2$s จาก %3$s",
+        "ru": "%1$d%% · %2$s из %3$s",
+        "es": "%1$d%% · %2$s de %3$s",
+        "pt-BR": "%1$d%% · %2$s de %3$s",
+        "it": "%1$d%% · %2$s di %3$s",
+        "vi": "%1$d%% · %2$s / %3$s",
+        "id": "%1$d%% · %2$s dari %3$s",
+        "tr": "%1$d%% · %2$s / %3$s",
+        "pl": "%1$d%% · %2$s z %3$s",
+        "nl": "%1$d%% · %2$s van %3$s",
+        "uk": "%1$d%% · %2$s з %3$s",
+        "ar": "%1$d%% · %2$s من %3$s"
+      }
+    },
+    "speechTinyAsrDownloadFailed": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_download_failed",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "下载失败。请检查网络连接后重试。",
+        "zh-TW": "下載失敗。請檢查網路連線後重試。",
+        "en": "Download failed. Check your connection and try again.",
+        "ja": "ダウンロードに失敗しました。接続を確認してもう一度お試しください。",
+        "de": "Download fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.",
+        "ko": "다운로드에 실패했습니다. 연결을 확인한 후 다시 시도하세요.",
+        "fr": "Échec du téléchargement. Vérifiez votre connexion et réessayez.",
+        "th": "ดาวน์โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+        "ru": "Не удалось загрузить. Проверьте подключение и повторите попытку.",
+        "es": "No se pudo descargar. Comprueba tu conexión e inténtalo de nuevo.",
+        "pt-BR": "Falha no download. Verifique sua conexão e tente novamente.",
+        "it": "Download non riuscito. Controlla la connessione e riprova.",
+        "vi": "Tải xuống thất bại. Kiểm tra kết nối và thử lại.",
+        "id": "Gagal mengunduh. Periksa koneksi Anda dan coba lagi.",
+        "tr": "İndirme başarısız. Bağlantınızı kontrol edip tekrar deneyin.",
+        "pl": "Pobieranie nie powiodło się. Sprawdź połączenie i spróbuj ponownie.",
+        "nl": "Downloaden mislukt. Controleer je verbinding en probeer het opnieuw.",
+        "uk": "Не вдалося завантажити. Перевірте з’єднання та спробуйте ще раз.",
+        "ar": "فشل التنزيل. تحقق من اتصالك وحاول مرة أخرى."
+      }
+    },
+    "speechTinyAsrChecksumFailed": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_checksum_failed",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "下载的文件已损坏。请重试。",
+        "zh-TW": "下載的檔案已損毀。請重試。",
+        "en": "The downloaded file was corrupt. Try again.",
+        "ja": "ダウンロードしたファイルが破損しています。もう一度お試しください。",
+        "de": "Die heruntergeladene Datei war beschädigt. Versuche es erneut.",
+        "ko": "다운로드한 파일이 손상되었습니다. 다시 시도하세요.",
+        "fr": "Le fichier téléchargé est corrompu. Réessayez.",
+        "th": "ไฟล์ที่ดาวน์โหลดเสียหาย ลองอีกครั้ง",
+        "ru": "Загруженный файл повреждён. Повторите попытку.",
+        "es": "El archivo descargado estaba dañado. Inténtalo de nuevo.",
+        "pt-BR": "O arquivo baixado estava corrompido. Tente novamente.",
+        "it": "Il file scaricato era danneggiato. Riprova.",
+        "vi": "Tệp đã tải bị hỏng. Hãy thử lại.",
+        "id": "File yang diunduh rusak. Coba lagi.",
+        "tr": "İndirilen dosya bozuktu. Tekrar deneyin.",
+        "pl": "Pobrany plik był uszkodzony. Spróbuj ponownie.",
+        "nl": "Het gedownloade bestand was beschadigd. Probeer het opnieuw.",
+        "uk": "Завантажений файл пошкоджено. Спробуйте ще раз.",
+        "ar": "الملف الذي تم تنزيله تالف. حاول مرة أخرى."
+      }
+    },
+    "speechTinyAsrBusy": {
+      "scope": [
+        "android"
+      ],
+      "androidResource": "speech_tinyasr_busy",
+      "desktopSetting": null,
+      "translations": {
+        "zh": "另一个语言包正在下载，请等待完成。",
+        "zh-TW": "另一個語言包正在下載，請等待完成。",
+        "en": "Another Language Pack is downloading. Wait for it to finish.",
+        "ja": "別の言語パックをダウンロード中です。完了するまでお待ちください。",
+        "de": "Ein anderes Sprachpaket wird heruntergeladen. Warte, bis es fertig ist.",
+        "ko": "다른 언어 팩을 다운로드 중입니다. 완료될 때까지 기다리세요.",
+        "fr": "Un autre pack linguistique est en cours de téléchargement. Attendez la fin.",
+        "th": "กำลังดาวน์โหลดชุดภาษาอื่นอยู่ กรุณารอให้เสร็จ",
+        "ru": "Загружается другой языковой пакет. Дождитесь завершения.",
+        "es": "Se está descargando otro paquete de idioma. Espera a que termine.",
+        "pt-BR": "Outro pacote de idioma está sendo baixado. Aguarde a conclusão.",
+        "it": "Un altro pacchetto linguistico è in download. Attendi il completamento.",
+        "vi": "Một gói ngôn ngữ khác đang được tải xuống. Hãy đợi hoàn tất.",
+        "id": "Paket bahasa lain sedang diunduh. Tunggu hingga selesai.",
+        "tr": "Başka bir dil paketi indiriliyor. Bitmesini bekleyin.",
+        "pl": "Trwa pobieranie innego pakietu językowego. Poczekaj na zakończenie.",
+        "nl": "Een ander taalpakket wordt gedownload. Wacht tot het klaar is.",
+        "uk": "Завантажується інший мовний пакет. Дочекайтеся завершення.",
+        "ar": "يتم تنزيل حزمة لغة أخرى. انتظر حتى ينتهي التنزيل."
+      }
+    },
     "speechTinyAsrLoading": {
       "scope": [
         "desktop",

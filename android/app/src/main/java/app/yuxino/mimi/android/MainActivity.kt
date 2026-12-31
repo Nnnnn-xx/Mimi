@@ -35,6 +35,12 @@ import app.yuxino.mimi.android.localization.languageDisplayName
 import app.yuxino.mimi.android.onboarding.FirstRunGuide
 import app.yuxino.mimi.android.presets.LanguagePreset
 import app.yuxino.mimi.android.presets.PresetImport
+import app.yuxino.mimi.android.provider.NativeRuntimeConfiguration
+import app.yuxino.mimi.android.provider.TinyAsrLanguageAction
+import app.yuxino.mimi.android.provider.parseTinyAsrSupport
+import app.yuxino.mimi.android.provider.tinyAsrLanguageAction
+import app.yuxino.mimi.android.provider.tinyAsrStorageRoot
+import app.yuxino.mimi.android.services.editor.ServiceSettingsActivity
 import app.yuxino.mimi.android.services.editor.ServiceSettingsUi
 import app.yuxino.mimi.android.services.presentation.modelNamesLabel
 import app.yuxino.mimi.android.services.presentation.runtimeModelNames
@@ -483,6 +489,11 @@ class MainActivity : AppCompatActivity() {
         val qwenMtModel = SettingsStore.qwenMtModel(this)
         val choices = if (source) provider.sourcesForTranslation(translation, mode, speech.xaiSpeechMode, speech.speechTranslationMode, qwenMtModel, effectiveTarget)
             else provider.targetsForLanguageSelection(effectiveSource, translation, mode, speech.xaiSpeechMode, speech.speechTranslationMode, qwenMtModel)
+        val tinyAsrSupport = if (source && provider == app.yuxino.mimi.android.provider.ServiceProvider.TINYASR) {
+            runCatching {
+                parseTinyAsrSupport(NativeRuntimeConfiguration.tinyAsrSupport(tinyAsrStorageRoot(filesDir)))
+            }.getOrNull()
+        } else null
         val dialog = BottomSheetDialog(this)
         val content = layoutInflater.inflate(R.layout.language_sheet, FrameLayout(this), false)
         content.findViewById<LinearLayout>(R.id.language_help_heading).addView(HelpUi.heading(this,
@@ -492,9 +503,22 @@ class MainActivity : AppCompatActivity() {
         val presets = if (!source && speech.speechTranslationMode == "simultaneous")
             LanguagePreset.savedTargets(noBackupFilesDir, provider) else emptySet()
         for (code in choices.sortedByDescending { it in presets }) {
+            val pack = tinyAsrSupport?.forSource(code)
+            val baseLabel = if (code in presets) "★ " + languageLabel(code) else languageLabel(code)
+            val statusSuffix = pack?.let { current ->
+                val statusRes = when (current.status) {
+                    "installed" -> R.string.speech_tinyasr_pack_installed
+                    "downloading" -> R.string.speech_tinyasr_pack_downloading
+                    else -> R.string.speech_tinyasr_pack_not_installed
+                }
+                val statusText = if (current.downloading) {
+                    "${getString(statusRes)} ${current.progressPercent}%"
+                } else getString(statusRes)
+                " · $statusText"
+            }.orEmpty()
             val row = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
                 tag = "language-$code"
-                text = if (code in presets) "★ " + languageLabel(code) else languageLabel(code)
+                text = baseLabel + statusSuffix
                 isAllCaps = false
                 textSize = 16f
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -510,6 +534,19 @@ class MainActivity : AppCompatActivity() {
                 }
                 setOnClickListener {
                     dialog.dismiss()
+                    if (provider == app.yuxino.mimi.android.provider.ServiceProvider.TINYASR &&
+                        tinyAsrLanguageAction(pack) == TinyAsrLanguageAction.OPEN_SETTINGS) {
+                        if (code != selected) saveLanguage(true, code)
+                        val profile = SettingsStore.profiles(this@MainActivity)
+                            .firstOrNull { it.provider == app.yuxino.mimi.android.provider.ServiceProvider.TINYASR }
+                        val intent = Intent(this@MainActivity, ServiceSettingsActivity::class.java)
+                        if (profile != null) intent.putExtra("profileId", profile.id)
+                        else intent.putExtra("provider", app.yuxino.mimi.android.provider.ServiceProvider.TINYASR.id)
+                        startActivity(intent)
+                        Snackbar.make(findViewById(android.R.id.content),
+                            getString(R.string.speech_tinyasr_assets_missing), Snackbar.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
                     if (code != selected) {
                         saveLanguage(source, code)
                         refreshUi()

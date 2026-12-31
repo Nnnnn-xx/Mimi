@@ -26,8 +26,10 @@ import app.yuxino.mimi.android.onboarding.FirstRunEvidence
 import app.yuxino.mimi.android.provider.EngineListener
 import app.yuxino.mimi.android.provider.NativeRuntimeConfiguration
 import app.yuxino.mimi.android.provider.ProviderEngine
+import app.yuxino.mimi.android.provider.ServiceProvider
 import app.yuxino.mimi.android.provider.SharedRuntimeEngine
 import app.yuxino.mimi.android.provider.SubtitleBus
+import app.yuxino.mimi.android.provider.tinyAsrStorageRoot
 import app.yuxino.mimi.android.services.presentation.runtimeModelNames
 import app.yuxino.mimi.android.settings.SettingsStore
 import java.util.concurrent.CopyOnWriteArraySet
@@ -333,6 +335,11 @@ class MimiService : Service() {
         }
         captureProjectionForTests = if (testEngines != null) projection else null
         val configuration = if (testEngines == null) SettingsStore.runtimeConfiguration(this) else null
+        if (configuration?.optString("provider") == ServiceProvider.TINYASR.wireProvider) {
+            // Recognition resolves installed packs from the shared manager; point it at
+            // the same Android files directory used by the settings download flow.
+            runCatching { NativeRuntimeConfiguration.tinyAsrSupport(tinyAsrStorageRoot(filesDir)) }
+        }
         val sessionOriginalOnly = (configuration?.getString("targetLanguage") ?: "original") == "original"
         activeModelNames = configuration?.let { runtimeModelNames(it) } ?: emptyList()
         val historyHandle = historyTracker.begin(testEngines == null && SettingsStore.retainSessionHistory(this))

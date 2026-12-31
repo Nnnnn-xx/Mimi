@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">ダウンロード中</string>
     <string name="speech_tinyasr_pack_installed">インストール済み</string>
     <string name="speech_tinyasr_pack_size">サイズ</string>
+    <string name="speech_tinyasr_download">ダウンロード</string>
+    <string name="speech_tinyasr_cancel_download">キャンセル</string>
+    <string name="speech_tinyasr_delete_pack">削除</string>
+    <string name="speech_tinyasr_host">ダウンロード元: %1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="speech_tinyasr_download_failed">ダウンロードに失敗しました。接続を確認してもう一度お試しください。</string>
+    <string name="speech_tinyasr_checksum_failed">ダウンロードしたファイルが破損しています。もう一度お試しください。</string>
+    <string name="speech_tinyasr_busy">別の言語パックをダウンロード中です。完了するまでお待ちください。</string>
     <string name="speech_tinyasr_loading">言語パックを確認中…</string>
     <string name="speech_tinyasr_load_failed">言語パックを確認できませんでした。もう一度お試しください。</string>
     <string name="speech_tinyasr_unavailable">このデバイスでは TinyAsr を利用できません。</string>

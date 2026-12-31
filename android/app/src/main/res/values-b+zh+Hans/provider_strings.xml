@@ -105,6 +105,14 @@
     <string name="speech_tinyasr_pack_downloading">下载中</string>
     <string name="speech_tinyasr_pack_installed">已安装</string>
     <string name="speech_tinyasr_pack_size">大小</string>
+    <string name="speech_tinyasr_download">下载</string>
+    <string name="speech_tinyasr_cancel_download">取消</string>
+    <string name="speech_tinyasr_delete_pack">删除</string>
+    <string name="speech_tinyasr_host">下载来源：%1$s</string>
+    <string name="speech_tinyasr_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="speech_tinyasr_download_failed">下载失败。请检查网络连接后重试。</string>
+    <string name="speech_tinyasr_checksum_failed">下载的文件已损坏。请重试。</string>
+    <string name="speech_tinyasr_busy">另一个语言包正在下载，请等待完成。</string>
     <string name="speech_tinyasr_loading">正在检查语言包…</string>
     <string name="speech_tinyasr_load_failed">无法检查语言包，请重试。</string>
     <string name="speech_tinyasr_unavailable">此设备上无法使用 TinyAsr。</string>

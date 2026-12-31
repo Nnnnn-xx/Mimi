@@ -125,6 +125,15 @@ class ServiceCatalogTest {
         assertFalse(ServiceProvider.OPENROUTER_REALTIME_ASR.isHttpAsr)
         assertTrue(ServiceProvider.OPENROUTER_REALTIME_ASR.defaultsToOriginalCaptions)
         assertEquals(ServiceProvider.OPENROUTER, ServiceProvider.fromId("openrouter"))
+        assertTrue(ServiceProvider.TINYASR.defaultsToOriginalCaptions)
+        assertEquals(listOf(ServiceProvider.TINYASR), ORDERED_SERVICE_PROVIDERS.drop(5).take(1))
+        assertTrue(ServiceProvider.TINYASR.configured(emptyMap()))
+        assertEquals(84, ServiceProvider.TINYASR.sources.size)
+        assertFalse("auto" in ServiceProvider.TINYASR.sources)
+        assertEquals(listOf("original"), ServiceProvider.TINYASR.targets)
+        assertEquals("en", ServiceProvider.TINYASR.normalize("en", "original").first)
+        assertTrue(ServiceProvider.TINYASR.normalize("en", "zh", TextTranslationProvider.OPENAI_COMPATIBLE) ==
+            ("en" to "zh"))
         assertEquals(ORDERED_SERVICE_PROVIDERS.distinct(), ORDERED_SERVICE_PROVIDERS)
         assertEquals(
             listOf(ServiceProvider.OPENAI, ServiceProvider.GEMINI, ServiceProvider.XAI, ServiceProvider.OPENROUTER, ServiceProvider.AZURE),

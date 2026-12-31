@@ -1,7 +1,10 @@
 package app.yuxino.mimi.android.provider.runtime
 
+import app.yuxino.mimi.android.provider.ServiceConfiguration
 import app.yuxino.mimi.android.provider.ServiceProvider
 import app.yuxino.mimi.android.provider.TextTranslationProvider
+import app.yuxino.mimi.android.provider.TranslationConfiguration
+import app.yuxino.mimi.android.provider.buildRuntimeConfiguration
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
