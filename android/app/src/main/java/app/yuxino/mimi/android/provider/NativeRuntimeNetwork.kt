@@ -68,12 +68,13 @@ internal object NativeRuntimeNetwork {
 
     fun snapshot(configuration: JSONObject): JSONObject {
         val endpoints = NativeRuntimeConfiguration.endpoints(configuration)
-        val speech = endpoints.getString("speechEndpoint")
+        // Recognizers without a network route (TinyAsr) report no speech endpoint.
+        val speech = endpoints.optString("speechEndpoint").takeIf { it.isNotEmpty() && it != "null" }
         val text = endpoints.optString("textEndpoint").takeIf { it.isNotEmpty() && it != "null" }
         val cleartextPolicy: (String) -> Boolean = { NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(it) }
         val selector = ProxySelector.getDefault()
-        val speechProxy = nativeProxySnapshot(configuration.getJSONObject("networkProxy"), speech, selector, cleartextPolicy)
-        val textProxy = nativeOptionalTextProxySnapshot(configuration.getJSONObject("textNetworkProxy"), text, selector, cleartextPolicy)
+        val speechProxy = nativeOptionalProxySnapshot(configuration.getJSONObject("networkProxy"), speech, selector, cleartextPolicy)
+        val textProxy = nativeOptionalProxySnapshot(configuration.getJSONObject("textNetworkProxy"), text, selector, cleartextPolicy)
         return JSONObject().put("speechProxy", speechProxy).put("textProxy", textProxy).put("trustRoots", trustRoots())
     }
 
@@ -90,8 +91,8 @@ internal object NativeRuntimeNetwork {
     }
 }
 
-/** An inactive text stage has no route to resolve or connection to open. */
-internal fun nativeOptionalTextProxySnapshot(
+/** A stage without a network route (inactive text, on-device recognizer) stays direct. */
+internal fun nativeOptionalProxySnapshot(
     choice: JSONObject,
     endpoint: String?,
     selector: ProxySelector?,

@@ -1,6 +1,6 @@
 package app.yuxino.mimi.android.provider.runtime
 
-import app.yuxino.mimi.android.provider.nativeOptionalTextProxySnapshot
+import app.yuxino.mimi.android.provider.nativeOptionalProxySnapshot
 import app.yuxino.mimi.android.provider.nativeProxySnapshot
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -71,12 +71,19 @@ class NativeRuntimeNetworkTest {
 
     @Test fun originalAndIntegratedSessionsDoNotResolveAnInactiveTextStage() {
         val unexpected = selector { fail("Inactive text stage queried system settings"); emptyList() }
-        val snapshot = nativeOptionalTextProxySnapshot(choice("system"), null, unexpected) { fail("Inactive text stage checked cleartext"); false }
+        val snapshot = nativeOptionalProxySnapshot(choice("system"), null, unexpected) { fail("Inactive text stage checked cleartext"); false }
         assertEquals("direct", snapshot.getString("mode"))
         assertTrue(snapshot.isNull("url"))
         val error = assertThrows(IllegalArgumentException::class.java) {
-            nativeOptionalTextProxySnapshot(choice("system"), "https://text.example.invalid/v1", null) { false }
+            nativeOptionalProxySnapshot(choice("system"), "https://text.example.invalid/v1", null) { false }
         }
         assertEquals("network_proxy_unavailable", error.message)
+    }
+
+    @Test fun onDeviceRecognizerWithoutSpeechEndpointStaysDirectWithoutResolvingSystemProxy() {
+        val unexpected = selector { fail("On-device speech stage queried system settings"); emptyList() }
+        val snapshot = nativeOptionalProxySnapshot(choice("system"), null, unexpected) { fail("On-device speech stage checked cleartext"); false }
+        assertEquals("direct", snapshot.getString("mode"))
+        assertTrue(snapshot.isNull("url"))
     }
 }
