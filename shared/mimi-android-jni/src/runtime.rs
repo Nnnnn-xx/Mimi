@@ -700,6 +700,8 @@ pub fn exchange(request: &str) -> Result<String, &'static str> {
         "app_update_endpoint" | "app_update_start" | "app_update_poll" | "app_update_cancel" => {
             crate::app_update::exchange(&value)?
         }
+        "tinyasr_endpoint" | "tinyasr_support" | "tinyasr_prepare" | "tinyasr_poll"
+        | "tinyasr_cancel" | "tinyasr_delete" => crate::tinyasr::exchange(&value)?,
         "merge_snapshots" => crate::snapshot_merge::merge(&value)?,
         "resolve_credentials_draft" => configuration::resolve_credentials_draft(&value)?,
         "speech_model_catalog_endpoint" => {
