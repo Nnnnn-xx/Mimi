@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::Duration;
-use tinyasr::{Event, Models, Options, Session, Word};
+use tinyasr::{Event, Models, Options, Session, Word, DEFAULT_CONTEXT_SCORE};
 
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const NOT_CONNECTED: &str = "tinyasr_not_connected";
@@ -23,6 +23,7 @@ const RECOGNITION_UNAVAILABLE: &str = "tinyasr_recognition_unavailable";
 
 /// One live streaming recognizer. Created and used only on its worker thread.
 trait ScribeSession {
+    fn set_context_phrases(&mut self, phrases: &[&str], score: f32);
     fn push(&mut self, samples: &[f32]) -> Vec<Event>;
     fn finish(&mut self) -> Vec<Event>;
 }
@@ -40,6 +41,10 @@ trait ScribeBackend: Send + Sync {
 }
 
 impl ScribeSession for Session<'_> {
+    fn set_context_phrases(&mut self, phrases: &[&str], score: f32) {
+        Session::set_context_phrases(self, phrases, score)
+    }
+
     fn push(&mut self, samples: &[f32]) -> Vec<Event> {
         Session::push(self, samples)
     }
@@ -252,6 +257,7 @@ struct Lifecycle {
 
 struct Inner {
     source: SourceLanguage,
+    context_phrases: Vec<String>,
     sender: Mutex<Option<ProviderEventSender>>,
     failure: Mutex<Option<&'static str>>,
     lifecycle: tokio::sync::Mutex<Lifecycle>,
@@ -277,14 +283,19 @@ pub struct TinyAsrClient {
 }
 
 impl TinyAsrClient {
-    pub fn new(source: SourceLanguage) -> Self {
-        Self::with_runtime(source, system_runtime())
+    pub fn new(source: SourceLanguage, context_phrases: Vec<String>) -> Self {
+        Self::with_runtime(source, system_runtime(), context_phrases)
     }
 
-    fn with_runtime(source: SourceLanguage, runtime: Arc<ScribeRuntime>) -> Self {
+    fn with_runtime(
+        source: SourceLanguage,
+        runtime: Arc<ScribeRuntime>,
+        context_phrases: Vec<String>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 source,
+                context_phrases,
                 sender: Mutex::new(None),
                 failure: Mutex::new(None),
                 lifecycle: tokio::sync::Mutex::new(Lifecycle::default()),
@@ -299,7 +310,16 @@ impl TinyAsrClient {
 
     #[cfg(test)]
     fn with_runtime_for_test(source: SourceLanguage, runtime: Arc<ScribeRuntime>) -> Self {
-        Self::with_runtime(source, runtime)
+        Self::with_runtime(source, runtime, Vec::new())
+    }
+
+    #[cfg(test)]
+    fn with_runtime_and_phrases_for_test(
+        source: SourceLanguage,
+        runtime: Arc<ScribeRuntime>,
+        context_phrases: Vec<String>,
+    ) -> Self {
+        Self::with_runtime(source, runtime, context_phrases)
     }
 
     pub fn set_event_sender(&self, sender: ProviderEventSender) {
@@ -348,6 +368,7 @@ impl TinyAsrClient {
         let (done_tx, done_rx) = tokio::sync::oneshot::channel();
         let weak = Arc::downgrade(&self.inner);
         let lang = mapping.model_language.to_owned();
+        let context_phrases = self.inner.context_phrases.clone();
         let join = std::thread::Builder::new()
             .name("mimi-tinyasr".to_string())
             .spawn(move || {
@@ -355,6 +376,7 @@ impl TinyAsrClient {
                     weak,
                     models,
                     lang,
+                    context_phrases,
                     commands_rx,
                     generation,
                     ready_tx,
@@ -636,6 +658,7 @@ fn worker_main(
     weak: Weak<Inner>,
     models: Arc<dyn ScribeModels>,
     lang: String,
+    context_phrases: Vec<String>,
     commands: std::sync::mpsc::Receiver<Command>,
     generation: u64,
     ready_tx: tokio::sync::oneshot::Sender<Result<(), &'static str>>,
@@ -649,15 +672,15 @@ fn worker_main(
         return;
     };
     let mut session = match models.open_session(&lang) {
-        Ok(session) => {
-            let _ = ready_tx.send(Ok(()));
-            session
-        }
+        Ok(session) => session,
         Err(_) => {
             let _ = ready_tx.send(Err(RECOGNITION_UNAVAILABLE));
             return;
         }
     };
+    let phrases: Vec<&str> = context_phrases.iter().map(String::as_str).collect();
+    session.set_context_phrases(&phrases, DEFAULT_CONTEXT_SCORE);
+    let _ = ready_tx.send(Ok(()));
     let mut current_id = 1u64;
     let mut pending_draft: Option<String> = None;
     let mut last_content_generation = current_content_generation(&weak).unwrap_or(0);
@@ -857,6 +880,7 @@ mod tests {
     struct FakeStats {
         load_count: AtomicUsize,
         opened_count: AtomicUsize,
+        phrase_calls: Mutex<Vec<(Vec<String>, f32)>>,
     }
 
     impl Default for FakeStats {
@@ -864,6 +888,7 @@ mod tests {
             Self {
                 load_count: AtomicUsize::new(0),
                 opened_count: AtomicUsize::new(0),
+                phrase_calls: Mutex::new(Vec::new()),
             }
         }
     }
@@ -944,6 +969,7 @@ mod tests {
             Ok(Box::new(FakeSession {
                 lang: lang.to_string(),
                 finish_commits: self.finish_commits,
+                stats: Arc::clone(&self.stats),
             }))
         }
     }
@@ -951,9 +977,17 @@ mod tests {
     struct FakeSession {
         lang: String,
         finish_commits: bool,
+        stats: Arc<FakeStats>,
     }
 
     impl ScribeSession for FakeSession {
+        fn set_context_phrases(&mut self, phrases: &[&str], score: f32) {
+            self.stats.phrase_calls.lock().unwrap().push((
+                phrases.iter().map(|phrase| (*phrase).to_string()).collect(),
+                score,
+            ));
+        }
+
         fn push(&mut self, samples: &[f32]) -> Vec<Event> {
             let tag = samples.first().copied().unwrap_or(0.0);
             if tag < 0.15 {
@@ -1045,7 +1079,7 @@ mod tests {
 
     #[tokio::test]
     async fn missing_pack_is_refused_without_download_or_fallback() {
-        let client = TinyAsrClient::new(SourceLanguage::English);
+        let client = TinyAsrClient::new(SourceLanguage::English, Vec::new());
         let error = client.connect().await.unwrap_err();
         assert!(matches!(
             &error,
@@ -1057,6 +1091,212 @@ mod tests {
             client.send_audio(&[0, 0]).await,
             Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_pack_not_installed"
         ));
+    }
+
+    #[tokio::test]
+    async fn session_start_passes_context_phrases_with_default_score() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_and_phrases_for_test(
+            SourceLanguage::English,
+            runtime,
+            vec!["Kubernetes".into(), "Mimi".into()],
+        );
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let calls = backend.stats.phrase_calls.lock().unwrap().clone();
+        assert_eq!(
+            calls,
+            vec![(
+                vec!["Kubernetes".to_string(), "Mimi".to_string()],
+                tinyasr::DEFAULT_CONTEXT_SCORE,
+            )]
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn session_start_without_glossary_terms_passes_no_phrases() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        let calls = backend.stats.phrase_calls.lock().unwrap().clone();
+        assert_eq!(
+            calls,
+            vec![(Vec::<String>::new(), tinyasr::DEFAULT_CONTEXT_SCORE)]
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn glossary_change_applies_to_next_session_only() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let active = TinyAsrClient::with_runtime_and_phrases_for_test(
+            SourceLanguage::English,
+            runtime.clone(),
+            vec!["OldTerm".into()],
+        );
+        let (mut active_events, active_connect) = connect_with_events(&active);
+        active_connect.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut active_events).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+
+        let next = TinyAsrClient::with_runtime_and_phrases_for_test(
+            SourceLanguage::English,
+            runtime,
+            vec!["NewTerm".into()],
+        );
+        let (mut next_events, next_connect) = connect_with_events(&next);
+        next_connect.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut next_events).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+
+        let calls = backend.stats.phrase_calls.lock().unwrap().clone();
+        assert_eq!(
+            calls,
+            vec![
+                (vec!["OldTerm".to_string()], tinyasr::DEFAULT_CONTEXT_SCORE),
+                (vec!["NewTerm".to_string()], tinyasr::DEFAULT_CONTEXT_SCORE),
+            ]
+        );
+
+        // The active session keeps working and never adopts the new terms.
+        active.send_audio(&pcm(0.1)).await.unwrap();
+        assert!(matches!(
+            next_event(&mut active_events).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft { text, .. } if text == "hello world"
+        ));
+        active.disconnect().await;
+        next.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn standalone_factory_passes_only_enabled_source_terms_to_tinyasr() {
+        use crate::clients::recognition::recognition_client::RecognitionClient;
+        use crate::core::models::TargetLanguage;
+        use crate::core::services::configuration::LiveTranslationConfiguration;
+        use crate::core::services::credentials::ProviderCredentials;
+        use crate::core::services::glossary::{
+            GlossaryCatalog, GlossaryEntry, GlossarySet, GLOSSARY_CATALOG_SCHEMA_VERSION,
+        };
+        use crate::core::services::provider::ProviderKind;
+        let catalog = GlossaryCatalog {
+            schema_version: GLOSSARY_CATALOG_SCHEMA_VERSION,
+            enabled: true,
+            include_recent_context: true,
+            sets: vec![
+                GlossarySet {
+                    id: "enabled-set".into(),
+                    name: "Enabled".into(),
+                    enabled: true,
+                    context: "set context note".into(),
+                    entries: vec![
+                        GlossaryEntry {
+                            id: "one".into(),
+                            source: "Kubernetes".into(),
+                            target: "k8s集群".into(),
+                            enabled: true,
+                        },
+                        GlossaryEntry {
+                            id: "two".into(),
+                            source: "DisabledTerm".into(),
+                            target: "disabled-target".into(),
+                            enabled: false,
+                        },
+                    ],
+                },
+                GlossarySet {
+                    id: "disabled-set".into(),
+                    name: "Disabled".into(),
+                    enabled: false,
+                    context: "disabled context".into(),
+                    entries: vec![GlossaryEntry {
+                        id: "three".into(),
+                        source: "HiddenTerm".into(),
+                        target: "hidden-target".into(),
+                        enabled: true,
+                    }],
+                },
+            ],
+        }
+        .validated()
+        .unwrap();
+        let configuration = LiveTranslationConfiguration::with_credentials(
+            ProviderKind::TinyAsr,
+            ProviderCredentials::TinyAsr,
+            SourceLanguage::English,
+            TargetLanguage::Original,
+            crate::core::models::TranslationMode::Turbo,
+        )
+        .with_glossary(catalog.resolve_active())
+        .validated()
+        .unwrap();
+        let client = RecognitionClient::standalone(&configuration).unwrap();
+        let RecognitionClient::TinyAsr(client) = client else {
+            panic!("expected TinyAsr client");
+        };
+        assert_eq!(client.inner.context_phrases, vec!["Kubernetes".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn standalone_factory_passes_no_phrases_for_disabled_glossary() {
+        use crate::clients::recognition::recognition_client::RecognitionClient;
+        use crate::core::models::TargetLanguage;
+        use crate::core::services::configuration::LiveTranslationConfiguration;
+        use crate::core::services::credentials::ProviderCredentials;
+        use crate::core::services::glossary::{
+            GlossaryCatalog, GlossaryEntry, GlossarySet, GLOSSARY_CATALOG_SCHEMA_VERSION,
+        };
+        use crate::core::services::provider::ProviderKind;
+        let catalog = GlossaryCatalog {
+            schema_version: GLOSSARY_CATALOG_SCHEMA_VERSION,
+            enabled: false,
+            include_recent_context: true,
+            sets: vec![GlossarySet {
+                id: "set".into(),
+                name: "Set".into(),
+                enabled: true,
+                context: "context".into(),
+                entries: vec![GlossaryEntry {
+                    id: "one".into(),
+                    source: "Kubernetes".into(),
+                    target: "k8s集群".into(),
+                    enabled: true,
+                }],
+            }],
+        }
+        .validated()
+        .unwrap();
+        let configuration = LiveTranslationConfiguration::with_credentials(
+            ProviderKind::TinyAsr,
+            ProviderCredentials::TinyAsr,
+            SourceLanguage::English,
+            TargetLanguage::Original,
+            crate::core::models::TranslationMode::Turbo,
+        )
+        .with_glossary(catalog.resolve_active())
+        .validated()
+        .unwrap();
+        let client = RecognitionClient::standalone(&configuration).unwrap();
+        let RecognitionClient::TinyAsr(client) = client else {
+            panic!("expected TinyAsr client");
+        };
+        assert!(client.inner.context_phrases.is_empty());
     }
 
     #[tokio::test]
@@ -1086,7 +1326,7 @@ mod tests {
 
     #[tokio::test]
     async fn unmapped_source_is_refused_as_unsupported() {
-        let client = TinyAsrClient::new(SourceLanguage::Filipino);
+        let client = TinyAsrClient::new(SourceLanguage::Filipino, Vec::new());
         assert!(matches!(
             client.connect().await,
             Err(RecognitionClientError::TinyAsr(label)) if label == "tinyasr_language_unsupported"
@@ -1095,7 +1335,7 @@ mod tests {
 
     #[tokio::test]
     async fn connect_failure_publishes_a_content_free_error_event() {
-        let client = TinyAsrClient::new(SourceLanguage::English);
+        let client = TinyAsrClient::new(SourceLanguage::English, Vec::new());
         let (sender, mut receiver) = provider_event_channel();
         client.set_event_sender(sender);
         assert!(client.connect().await.is_err());
