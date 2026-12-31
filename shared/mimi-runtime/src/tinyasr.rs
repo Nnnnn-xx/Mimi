@@ -44,12 +44,14 @@ impl TinyAsrPack {
         self.recognizer.size + self.vad.size
     }
 
-    pub fn url(&self, file: &TinyAsrFile) -> String {
-        format!(
-            "https://huggingface.co/{UPSTREAM_REPO}/resolve/{PINNED_REVISION}/models/{}",
-            file.name
-        )
+    pub fn url(&self, host: &str, file: &TinyAsrFile) -> String {
+        pack_file_url(host, file.name)
     }
+}
+
+/// Single source of truth for pinned Language Pack file URLs.
+pub(crate) fn pack_file_url(host: &str, file_name: &str) -> String {
+    format!("{host}/{UPSTREAM_REPO}/resolve/{PINNED_REVISION}/models/{file_name}")
 }
 
 pub const VAD_FILE: TinyAsrFile = TinyAsrFile {
@@ -570,10 +572,6 @@ pub fn source_languages() -> Vec<SourceLanguage> {
         .collect()
 }
 
-pub fn model_language(source: SourceLanguage) -> Option<&'static str> {
-    mapping(source).map(|mapping| mapping.model_language)
-}
-
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TinyAsrPackStatus {
@@ -599,14 +597,6 @@ pub struct TinyAsrLanguage {
     pub host: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-}
-
-impl TinyAsrLanguage {
-    pub fn set_status(&mut self, status: TinyAsrPackStatus) {
-        self.status = status;
-        self.installed = status == TinyAsrPackStatus::Installed;
-        self.downloading = status == TinyAsrPackStatus::Downloading;
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -834,11 +824,6 @@ pub fn validate_source(
         }
     }
     Ok(language)
-}
-
-/// Session start requires an installed pack; never substitutes another provider or language.
-pub fn require_installed_source(source: SourceLanguage) -> Result<TinyAsrLanguage, String> {
-    validate_source(source, true)
 }
 
 #[cfg(test)]

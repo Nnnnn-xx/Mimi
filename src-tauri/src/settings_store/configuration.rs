@@ -361,26 +361,13 @@ impl SettingsStore {
         profile: &ServiceProfile,
         source_language: Option<SourceLanguage>,
     ) -> Result<LiveTranslationConfiguration, String> {
-        if source_language.is_some()
-            && !matches!(
-                profile.provider,
-                ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-            )
-        {
+        if source_language.is_some() && !profile.provider.is_on_device() {
             return Err("apple_speech_source_override_invalid".into());
         }
-        if matches!(
-            profile.provider,
-            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-        ) {
+        if profile.provider.is_on_device() {
             let tiny_asr = profile.provider == ProviderKind::TinyAsr;
             if source_language == Some(SourceLanguage::Automatic) {
-                return Err(if tiny_asr {
-                    "tinyasr_language_unsupported"
-                } else {
-                    "apple_speech_language_unsupported"
-                }
-                .into());
+                return Err(profile.provider.language_unsupported_label().into());
             }
             let prefs = self.preferences();
             let normalized =

@@ -80,6 +80,10 @@ pub enum ConnectionCheckReason {
     AppleTranslationLanguageUnsupported,
     AppleTranslationUnavailable,
     AppleTranslationFailed,
+    TinyAsrPackNotInstalled,
+    TinyAsrPackDownloading,
+    TinyAsrLanguageUnsupported,
+    TinyAsrRecognitionUnavailable,
 }
 
 #[derive(Debug, Serialize)]
@@ -142,6 +146,14 @@ pub fn preparation_failure(error: &str) -> ConnectionDiagnostic {
             Some(ConnectionCheckReason::AppleTranslationLanguageUnsupported)
         }
         "apple_translation_unavailable" => Some(ConnectionCheckReason::AppleTranslationUnavailable),
+        "tinyasr_pack_not_installed" => Some(ConnectionCheckReason::TinyAsrPackNotInstalled),
+        "tinyasr_pack_downloading" => Some(ConnectionCheckReason::TinyAsrPackDownloading),
+        "tinyasr_language_unsupported" | "tinyasr_translation_language_unsupported" => {
+            Some(ConnectionCheckReason::TinyAsrLanguageUnsupported)
+        }
+        "tinyasr_recognition_unavailable" => {
+            Some(ConnectionCheckReason::TinyAsrRecognitionUnavailable)
+        }
         _ => None,
     };
     if let Some(reason) = local_reason {
@@ -208,9 +220,8 @@ pub async fn check_speech_service(
         | ProviderKind::CustomOpenAIHttpASR
         | ProviderKind::OpenRouter
         | ProviderKind::OpenRouterRealtimeAsr
-        | ProviderKind::AppleSpeech => {
-            probe_custom_speech(configuration, include_translation).await
-        }
+        | ProviderKind::AppleSpeech
+        | ProviderKind::TinyAsr => probe_custom_speech(configuration, include_translation).await,
         _ => {
             let (events, _receiver) = provider_event_channel();
             match TranslationClient::new(configuration, events) {
@@ -640,7 +651,7 @@ async fn probe_custom_speech(
 ) -> Result<(), ConnectionCheckReason> {
     let mut asr =
         RecognitionClient::standalone(configuration).map_err(|error| recognition_reason(&error))?;
-    if configuration.provider != ProviderKind::AppleSpeech {
+    if !configuration.provider.is_on_device() {
         let network = ProviderNetwork::resolve(&configuration.network_proxy)
             .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
         asr.set_network(network)
@@ -895,6 +906,9 @@ fn recognition_reason(error: &RecognitionClientError) -> ConnectionCheckReason {
     ) {
         return ConnectionCheckReason::ProtocolInvalid;
     }
+    if let RecognitionClientError::TinyAsr(label) = error {
+        return tiny_asr_reason(label);
+    }
     if let RecognitionClientError::Apple(label) = error {
         return match label.as_str() {
             "apple_speech_assets_missing" => ConnectionCheckReason::AppleSpeechAssetsMissing,
@@ -926,6 +940,17 @@ fn recognition_reason(error: &RecognitionClientError) -> ConnectionCheckReason {
         ConnectionCheckReason::Unreachable
     } else {
         ConnectionCheckReason::ServiceRejected
+    }
+}
+
+fn tiny_asr_reason(label: &str) -> ConnectionCheckReason {
+    match label {
+        "tinyasr_pack_not_installed" => ConnectionCheckReason::TinyAsrPackNotInstalled,
+        "tinyasr_pack_downloading" => ConnectionCheckReason::TinyAsrPackDownloading,
+        "tinyasr_language_unsupported" | "tinyasr_translation_language_unsupported" => {
+            ConnectionCheckReason::TinyAsrLanguageUnsupported
+        }
+        _ => ConnectionCheckReason::TinyAsrRecognitionUnavailable,
     }
 }
 
@@ -1007,6 +1032,9 @@ fn qwen_reason(error: &QwenMTClientError) -> ConnectionCheckReason {
         QwenMTClientError::OpenAICompatible(error) => openai_compatible_reason(error),
         QwenMTClientError::DeepL(error) => deepl_reason(error),
         QwenMTClientError::DeepLX(error) => deeplx_reason(error),
+        QwenMTClientError::RequestFailed { message, .. } if message.starts_with("tinyasr_") => {
+            tiny_asr_reason(message)
+        }
         QwenMTClientError::MissingAPIKey => ConnectionCheckReason::CredentialsMissing,
         QwenMTClientError::RequestFailed {
             status_code: 403,

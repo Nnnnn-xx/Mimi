@@ -64,7 +64,7 @@ export function TinyAsrSettings({
   onSelectProfile,
   ...editor
 }: Props) {
-  const [selected, setSelected] = useState<{ language: string; context: symbol } | null>(null);
+  const [selected, setSelected] = useState<{ language: SourceLanguage; context: symbol } | null>(null);
   const selectionKey = `${settings.activeProfileId}:${settings.sourceLanguage}`;
   const selectionContext = useMemo(() => Symbol(selectionKey), [selectionKey]);
   const [error, setError] = useState<{ context: symbol; message: string } | null>(null);
@@ -81,7 +81,8 @@ export function TinyAsrSettings({
   const languages = support?.languages ?? [];
   const active = settings.activeProfileId === editor.profile.id && editor.profile.provider === "tinyAsr";
   const currentSource = active ? settings.sourceLanguage : sourceLanguage;
-  const language = languages.find(item => item.sourceLanguage === (selected?.context === selectionContext ? selected.language : currentSource)) ?? languages[0];
+  const displayedSource = selected?.context === selectionContext ? selected.language : currentSource;
+  const language = languages.find(item => item.sourceLanguage === displayedSource);
   const pickerDisabled = (active ? languageChangesDisabled ?? (editor.disabled || requiresStop) : editor.disabled || requiresStop) || editor.busy || busy || loading;
   const refreshDisabled = (resourceRefreshDisabled ?? editor.disabled) || editor.busy || busy || loading;
   const currentError = error?.context === selectionContext ? error.message : null;
@@ -124,7 +125,7 @@ export function TinyAsrSettings({
   };
 
   const chooseLanguage = async (value: string) => {
-    if (inFlight.current || pickerDisabled || !language) return;
+    if (inFlight.current || pickerDisabled) return;
     const chosen = languages.find(item => item.sourceLanguage === value);
     if (!chosen) return;
     const source = chosen.sourceLanguage;
@@ -154,8 +155,8 @@ export function TinyAsrSettings({
 
   const disabled = editor.disabled || editor.busy || busy || requiresStop || loading;
   const packDisabled = disabled || packBusy;
-  const displayedPackError = currentPackError
-    ?? (language?.error ? packErrorMessage(language.error, I18N.settings.tinyAsrDownloadFailed) : null);
+  const displayedPackError = !language ? null : currentPackError
+    ?? (language.error ? packErrorMessage(language.error, I18N.settings.tinyAsrDownloadFailed) : null);
   const percent = language ? packPercent(language) : 0;
   return <div className="credential-panel tinyasr-settings">
     <section id="tinyasr-resources" tabIndex={-1} className="service-stage" aria-labelledby={`${editor.inputId}-tinyasr-title`} aria-busy={loading || busy}>
@@ -167,10 +168,11 @@ export function TinyAsrSettings({
       </header>
       {loading && !support ? <InlineFeedback tone="info">{I18N.settings.tinyAsrLoading}</InlineFeedback>
         : failed ? <InlineFeedback tone="error">{I18N.settings.tinyAsrLoadFailed} <button type="button" className="settings-link" disabled={refreshDisabled} onClick={() => void refreshStatus()}>{I18N.settings.retryLoadingSettings}</button></InlineFeedback>
-        : !support?.available || !language ? <InlineFeedback tone="info">{I18N.settings.tinyAsrUnavailable}</InlineFeedback>
+        : !support?.available ? <InlineFeedback tone="info">{I18N.settings.tinyAsrUnavailable}</InlineFeedback>
         : <>
           <SettingsRow label={I18N.settings.sourceLanguage} description={I18N.settings.tinyAsrResourcesHelp}>
-            <LanguageSelect label={I18N.settings.sourceLanguage} value={language.sourceLanguage}
+            <LanguageSelect label={I18N.settings.sourceLanguage} value={language?.sourceLanguage ?? displayedSource}
+              valueLabel={language ? undefined : SOURCE_LANGUAGE_DISPLAY_NAMES[displayedSource]}
               disabled={pickerDisabled}
               options={languages.map(item => ({
                 value: item.sourceLanguage,
@@ -178,46 +180,50 @@ export function TinyAsrSettings({
               }))}
               onChange={value => { void chooseLanguage(value); }} />
           </SettingsRow>
-          <div className="tinyasr-resource-status" role="status" data-pack-id={language.packId} data-pack-status={language.status}>
-            <span>{I18N.settings.tinyAsrPackLabel}: {language.packId}</span>
-            <span>{I18N.settings.tinyAsrPackSize}: {formatPackSize(language.packSizeBytes)}</span>
-            <span>{packStatusLabel(language)}</span>
-            {language.status === "installed" && language.host && (
-              <span>{I18N.settings.tinyAsrDownloadedFrom}: {language.host}</span>
-            )}
-            {language.status === "downloading" && (
-              <span className="tinyasr-progress">
-                <progress value={language.downloadedBytes ?? 0} max={language.totalBytes || language.packSizeBytes} aria-label={I18N.settings.tinyAsrPackDownloading} />
-                <span>{percent}%</span>
-              </span>
-            )}
-            <span className="tinyasr-pack-actions">
-              {language.status === "not_installed" && (
-                <button type="button" className="settings-link" disabled={packDisabled}
-                  onClick={() => void runPackAction(() => prepareTinyAsrPack(language.sourceLanguage), I18N.settings.tinyAsrDownloadFailed)}>
-                  {I18N.settings.tinyAsrDownload}
-                </button>
-              )}
-              {language.status === "downloading" && (
-                <button type="button" className="settings-link" disabled={packDisabled}
-                  onClick={() => void runPackAction(() => cancelTinyAsrPackDownload(language.packId), I18N.settings.tinyAsrDownloadFailed)}>
-                  {I18N.settings.historyCancel}
-                </button>
-              )}
-              {language.status === "installed" && (
-                <button type="button" className="settings-link" disabled={packDisabled}
-                  onClick={() => void runPackAction(() => deleteTinyAsrPack(language.packId), I18N.settings.tinyAsrDeleteFailed)}>
-                  {I18N.settings.profileActionDelete}
-                </button>
-              )}
-            </span>
-          </div>
-          {currentError && <InlineFeedback tone="error">{currentError}</InlineFeedback>}
-          {displayedPackError && <InlineFeedback tone="error">{displayedPackError}</InlineFeedback>}
+          {!language ? <InlineFeedback tone="info">{I18N.settings.tinyAsrLanguageUnsupported}</InlineFeedback>
+            : <>
+              <div className="tinyasr-resource-status" role="status" data-pack-id={language.packId} data-pack-status={language.status}>
+                <span>{I18N.settings.tinyAsrPackLabel}: {language.packId}</span>
+                <span>{I18N.settings.tinyAsrPackSize}: {formatPackSize(language.packSizeBytes)}</span>
+                <span>{packStatusLabel(language)}</span>
+                {language.status === "installed" && language.host && (
+                  <span>{I18N.settings.tinyAsrDownloadedFrom}: {language.host}</span>
+                )}
+                {language.status === "downloading" && (
+                  <span className="tinyasr-progress">
+                    <progress value={language.downloadedBytes ?? 0} max={language.totalBytes || language.packSizeBytes} aria-label={I18N.settings.tinyAsrPackDownloading} />
+                    <span>{percent}%</span>
+                  </span>
+                )}
+                <span className="tinyasr-pack-actions">
+                  {language.status === "not_installed" && (
+                    <button type="button" className="settings-link" disabled={packDisabled}
+                      onClick={() => void runPackAction(() => prepareTinyAsrPack(language.sourceLanguage), I18N.settings.tinyAsrDownloadFailed)}>
+                      {I18N.settings.tinyAsrDownload}
+                    </button>
+                  )}
+                  {language.status === "downloading" && (
+                    <button type="button" className="settings-link" disabled={packDisabled}
+                      onClick={() => void runPackAction(() => cancelTinyAsrPackDownload(language.packId), I18N.settings.tinyAsrDownloadFailed)}>
+                      {I18N.settings.historyCancel}
+                    </button>
+                  )}
+                  {language.status === "installed" && (
+                    <button type="button" className="settings-link" disabled={packDisabled}
+                      onClick={() => void runPackAction(() => deleteTinyAsrPack(language.packId), I18N.settings.tinyAsrDeleteFailed)}>
+                      {I18N.settings.profileActionDelete}
+                    </button>
+                  )}
+                </span>
+              </div>
+              <div className="apple-speech-connection-check">{typeof editor.connectionCheck === "function" ? editor.connectionCheck(language.status === "installed" ? undefined : null, language.sourceLanguage) : language.status === "installed" ? editor.connectionCheck : undefined}</div>
+              {currentError && <InlineFeedback tone="error">{currentError}</InlineFeedback>}
+              {displayedPackError && <InlineFeedback tone="error">{displayedPackError}</InlineFeedback>}
+            </>}
         </>}
     </section>
     <TextTranslationEditor {...editor} connectionCheck={undefined}
       textConnectionCheck={language?.sourceLanguage === settings.sourceLanguage ? editor.textConnectionCheck : undefined}
-      disabled={disabled} sourceLanguage={language?.sourceLanguage ?? sourceLanguage} targetLanguage={settings.targetLanguage} requiresStop={requiresStop} />
+      disabled={disabled} sourceLanguage={language?.sourceLanguage ?? displayedSource} targetLanguage={settings.targetLanguage} requiresStop={requiresStop} />
   </div>;
 }

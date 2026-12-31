@@ -52,7 +52,7 @@ class ServiceSettingsActivity : AppCompatActivity() {
     private var sourceTranscriptionFetchButton: MaterialButton? = null
     private val providerModels = HttpModelCatalog()
     private var tinyAsrController: TinyAsrPackController? = null
-    private var tinyAsrDownload: TinyAsrDownloadCall? = null
+    private val tinyAsrDownload = TinyAsrDownloadHandle()
     private var tinyAsrSource = ""
     private var tinyAsrPackId = ""
     private var tinyAsrPackSizeBytes = 0L
@@ -193,7 +193,7 @@ class ServiceSettingsActivity : AppCompatActivity() {
             tag = "profile-name"; setText(editorDraft?.name ?: profile?.name ?: speechProviderName(this@ServiceSettingsActivity, provider))
             filters = arrayOf(android.text.InputFilter.LengthFilter(80))
         }
-        if (provider == ServiceProvider.TINYASR) addTinyAsrStatus(content)
+        if (provider == ServiceProvider.TINY_ASR) addTinyAsrStatus(content)
         if (provider.pickerEntry == ServiceProvider.OPENROUTER) {
             openRouterModeButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 tag = "openrouter-edit-mode"
@@ -433,7 +433,7 @@ class ServiceSettingsActivity : AppCompatActivity() {
     }
     private fun addTinyAsrStatus(content: LinearLayout) {
         content.addView(HelpUi.heading(this, getString(R.string.speech_tinyasr_name), getString(R.string.speech_tinyasr_help), 18f, "tinyasr-help"))
-        tinyAsrSource = SettingsStore.sourceLang(this)
+        tinyAsrSource = resolveTinyAsrSource()
         tinyAsrController = TinyAsrPackController(tinyAsrStorageRoot(filesDir))
         tinyAsrStatusView = ServiceSettingsUi.label(this, "", 16f).apply {
             tag = "tinyasr-pack-status"
@@ -474,23 +474,20 @@ class ServiceSettingsActivity : AppCompatActivity() {
                 if (tinyAsrSource.isBlank()) return@setOnClickListener
                 tinyAsrErrorView?.visibility = View.GONE
                 tinyAsrDownloadButton?.isEnabled = false
-                tinyAsrDownload = controller.download(tinyAsrSource,
+                tinyAsrDownload.attach(controller.download(tinyAsrSource,
                     onProgress = { event -> runOnUiThread {
                         if (!isDestroyed && event.packId == tinyAsrPackId) renderTinyAsrEvent(event)
                     } },
                     onFinished = { _, error -> runOnUiThread {
-                        tinyAsrDownload = null
+                        tinyAsrDownload.detachView()
                         if (!isDestroyed) refreshTinyAsr(error)
-                    } })
+                    } }))
             }
         }
         actions.addView(tinyAsrDownloadButton)
         tinyAsrCancelButton = actionButton("tinyasr-pack-cancel", R.string.speech_tinyasr_cancel_download).apply {
             setOnClickListener {
-                val call = tinyAsrDownload
-                if (call != null) {
-                    tinyAsrDownload = null
-                    call.cancel()
+                if (tinyAsrDownload.cancel()) {
                     refreshTinyAsr()
                 } else {
                     val controller = tinyAsrController ?: return@setOnClickListener
@@ -519,17 +516,23 @@ class ServiceSettingsActivity : AppCompatActivity() {
         refreshTinyAsr()
     }
 
-    private fun tinyAsrStatusText(packId: String, status: String, downloaded: Long, total: Long, sizeBytes: Long): String {
-        val statusRes = when (status) {
-            TINY_ASR_INSTALLED -> R.string.speech_tinyasr_pack_installed
-            TINY_ASR_DOWNLOADING -> R.string.speech_tinyasr_pack_downloading
-            else -> R.string.speech_tinyasr_pack_not_installed
-        }
-        val base = "${getString(R.string.speech_tinyasr_pack_label)}: $packId · ${formatTinyAsrBytes(sizeBytes)} · ${getString(statusRes)}"
-        if (status != TINY_ASR_DOWNLOADING) return base
-        val totalBytes = if (total > 0) total else sizeBytes
+    private fun resolveTinyAsrSource(): String {
+        val raw = SettingsStore.sourceLang(this)
+        return runCatching {
+            provider.normalize(
+                raw, "original", TextTranslationProvider.NONE,
+                saved.alibabaRealtimeMode, saved.xaiSpeechMode, saved.speechTranslationMode,
+                SettingsStore.qwenMtModel(this),
+            ).first
+        }.getOrElse { raw }
+    }
+
+    private fun tinyAsrStatusText(view: TinyAsrPackView): String {
+        val base = "${getString(R.string.speech_tinyasr_pack_label)}: ${view.packId} · ${formatTinyAsrBytes(view.packSizeBytes)} · ${getString(tinyAsrStatusResource(view.status))}"
+        if (!view.downloading) return base
+        val totalBytes = view.totalBytesForDisplay
         return "$base · ${getString(R.string.speech_tinyasr_progress,
-            tinyAsrProgressPercent(downloaded, totalBytes), formatTinyAsrBytes(downloaded), formatTinyAsrBytes(totalBytes))}"
+            view.progressPercent, formatTinyAsrBytes(view.downloadedBytes), formatTinyAsrBytes(totalBytes))}"
     }
 
     private fun tinyAsrErrorText(code: String): String = getString(when (tinyAsrErrorKind(code)) {
@@ -558,51 +561,33 @@ class ServiceSettingsActivity : AppCompatActivity() {
         }
         tinyAsrPackId = pack.packId
         tinyAsrPackSizeBytes = pack.packSizeBytes
-        tinyAsrStatusView?.text = tinyAsrStatusText(pack.packId, pack.status,
-            pack.downloadedBytes, pack.totalBytesForDisplay, pack.packSizeBytes)
+        renderTinyAsrView(TinyAsrPackView.from(pack), errorCode)
+    }
+
+    private fun renderTinyAsrEvent(event: TinyAsrPackEvent) {
+        renderTinyAsrView(TinyAsrPackView.from(event, tinyAsrPackSizeBytes), null)
+    }
+
+    private fun renderTinyAsrView(view: TinyAsrPackView, errorCode: String?) {
+        tinyAsrStatusView?.text = tinyAsrStatusText(view)
         tinyAsrProgressView?.apply {
-            visibility = if (pack.downloading) View.VISIBLE else View.GONE
-            progress = pack.progressPercent
+            visibility = if (view.downloading) View.VISIBLE else View.GONE
+            progress = view.progressPercent
         }
-        val host = pack.host
+        val host = view.host
         tinyAsrHostView?.apply {
-            visibility = if (!host.isNullOrBlank() && (pack.installed || pack.downloading)) View.VISIBLE else View.GONE
+            visibility = if (!host.isNullOrBlank()) View.VISIBLE else View.GONE
             if (!host.isNullOrBlank()) text = getString(R.string.speech_tinyasr_host, host)
         }
-        val code = errorCode ?: pack.error
+        val code = errorCode ?: view.error
         tinyAsrErrorView?.apply {
             visibility = if (code != null) View.VISIBLE else View.GONE
             if (code != null) text = tinyAsrErrorText(code)
         }
         val editable = !MimiService.isSessionBusy && !storageUnavailable
-        tinyAsrDownloadButton?.apply { visibility = if (pack.notInstalled) View.VISIBLE else View.GONE; isEnabled = editable }
-        tinyAsrCancelButton?.apply { visibility = if (pack.downloading) View.VISIBLE else View.GONE; isEnabled = true }
-        tinyAsrDeleteButton?.apply { visibility = if (pack.installed) View.VISIBLE else View.GONE; isEnabled = editable }
-    }
-
-    private fun renderTinyAsrEvent(event: TinyAsrPackEvent) {
-        tinyAsrStatusView?.text = tinyAsrStatusText(event.packId, event.status,
-            event.downloadedBytes, event.totalBytes, tinyAsrPackSizeBytes)
-        tinyAsrProgressView?.apply {
-            visibility = if (event.downloading) View.VISIBLE else View.GONE
-            progress = event.progressPercent
-        }
-        val host = event.host
-        tinyAsrHostView?.apply {
-            visibility = if (!host.isNullOrBlank()) View.VISIBLE else View.GONE
-            if (!host.isNullOrBlank()) text = getString(R.string.speech_tinyasr_host, host)
-        }
-        tinyAsrErrorView?.apply {
-            visibility = if (event.error != null) View.VISIBLE else View.GONE
-            if (event.error != null) text = tinyAsrErrorText(event.error)
-        }
-        val editable = !MimiService.isSessionBusy && !storageUnavailable
-        tinyAsrDownloadButton?.apply {
-            visibility = if (!event.installed && !event.downloading) View.VISIBLE else View.GONE
-            isEnabled = editable
-        }
-        tinyAsrCancelButton?.visibility = if (event.downloading) View.VISIBLE else View.GONE
-        tinyAsrDeleteButton?.visibility = if (event.installed) View.VISIBLE else View.GONE
+        tinyAsrDownloadButton?.apply { visibility = if (view.notInstalled) View.VISIBLE else View.GONE; isEnabled = editable }
+        tinyAsrCancelButton?.apply { visibility = if (view.downloading) View.VISIBLE else View.GONE; isEnabled = true }
+        tinyAsrDeleteButton?.apply { visibility = if (view.installed) View.VISIBLE else View.GONE; isEnabled = editable }
     }
     private fun chooseOpenRouterMode() {
         if (MimiService.isSessionBusy || storageUnavailable) return
@@ -932,13 +917,16 @@ class ServiceSettingsActivity : AppCompatActivity() {
     }
     override fun onDestroy() {
         if (isFinishing && ::draftHolder.isInitialized) draftHolder.clearDraft()
-        tinyAsrDownload?.cancel()
-        tinyAsrDownload = null
+        // Leaving settings must not cancel an in-flight Language Pack download.
+        tinyAsrDownload.detachView()
         translationSettings?.dispose(); speechSettings?.dispose(); httpModelExecutor.shutdownNow(); super.onDestroy()
     }
     override fun onStart() {
         super.onStart(); MimiService.addStateListener(sessionListener); refreshSessionUi()
-        if (tinyAsrController != null) refreshTinyAsr()
+        if (tinyAsrController != null) {
+            tinyAsrSource = resolveTinyAsrSource()
+            refreshTinyAsr()
+        }
     }
     private fun dismissModelDialogs() {
         httpModels.invalidate()

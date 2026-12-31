@@ -22,10 +22,10 @@ class TextTranslationSetupTest {
     }
 
     @Test fun everyBuiltInSpeechServiceHasItsOwnCredentialDestination() {
-        for (provider in ServiceProvider.entries.filter { !it.isHttpAsr && it != ServiceProvider.TINYASR }) {
+        for (provider in ServiceProvider.entries.filter { !it.isHttpAsr && it != ServiceProvider.TINY_ASR }) {
             assertNotNull(provider.id, serviceSetupUrl(provider.wireProvider, TextTranslationSetupPage.API_KEY))
         }
-        assertNull(serviceSetupUrl(ServiceProvider.TINYASR.wireProvider, TextTranslationSetupPage.API_KEY))
+        assertNull(serviceSetupUrl(ServiceProvider.TINY_ASR.wireProvider, TextTranslationSetupPage.API_KEY))
         assertEquals("https://openrouter.ai/settings/keys", textTranslationSetupUrl("openrouter", TextTranslationSetupPage.API_KEY))
         assertNull(serviceSetupUrl("https://untrusted.example/setup", TextTranslationSetupPage.API_KEY))
         assertNull(serviceSetupUrl("customOpenAIASR", TextTranslationSetupPage.API_KEY))

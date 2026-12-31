@@ -146,6 +146,38 @@ fn baidu_setup_bridge_stops_explicit_rejections_but_preserves_transport_and_auth
 }
 
 #[test]
+fn tiny_asr_pack_labels_survive_the_recognition_bridge_as_safe_codes() {
+    use crate::core::lifecycle::recovery::provider_error_is_retryable;
+    for label in [
+        "tinyasr_pack_not_installed",
+        "tinyasr_pack_downloading",
+        "tinyasr_language_unsupported",
+        "tinyasr_translation_language_unsupported",
+        "tinyasr_recognition_unavailable",
+    ] {
+        let error = ConnectError::MT(QwenMTClientError::RequestFailed {
+            status_code: 400,
+            message: label.into(),
+        });
+        assert_eq!(error.recognition_failure_label(), Some(label));
+        assert_eq!(error.safe_code(), label);
+        assert!(!provider_error_is_retryable(error.safe_code()));
+    }
+    for message in [
+        "tinyasr_private/context",
+        "tinyasr_pack_not_installed: detail",
+        "vendor content",
+    ] {
+        let error = ConnectError::MT(QwenMTClientError::RequestFailed {
+            status_code: 400,
+            message: message.into(),
+        });
+        assert_eq!(error.recognition_failure_label(), None);
+        assert_eq!(error.safe_code(), "invalid_configuration");
+    }
+}
+
+#[test]
 fn apple_recognition_failure_labels_preserve_only_exact_safe_codes() {
     for label in [
         "apple_speech_runtime_service_unavailable",

@@ -47,6 +47,25 @@ class ProviderErrorFeedbackTest {
         assertEquals(R.string.service_authentication_failed, providerErrorMessageResource(CREDENTIAL_AUTHENTICATION_FAILED))
     }
 
+    @Test fun tinyAsrFailuresKeepPackAndRecognitionRemedies() {
+        for ((code, message) in mapOf(
+            "tinyasr_pack_not_installed" to R.string.speech_tinyasr_assets_missing,
+            "tinyasr_pack_downloading" to R.string.speech_tinyasr_pack_downloading,
+            "tinyasr_language_unsupported" to R.string.speech_tinyasr_language_unsupported,
+            "tinyasr_translation_language_unsupported" to R.string.speech_tinyasr_translation_language_unsupported,
+            "tinyasr_recognition_unavailable" to R.string.speech_tinyasr_recognition_failed,
+        )) {
+            assertEquals(message, providerErrorMessageResource(code))
+            assertEquals(R.string.capture_failed, providerErrorMessageResource("$code: private"))
+        }
+        for (code in listOf("tinyasr_pack_not_installed", "tinyasr_pack_downloading", "tinyasr_recognition_unavailable")) {
+            assertTrue(tinyAsrErrorOpensSettings(code))
+        }
+        for (code in listOf("tinyasr_language_unsupported", "provider_timeout", "tinyasr_pack_not_installed: detail")) {
+            assertFalse(tinyAsrErrorOpensSettings(code))
+        }
+    }
+
     @Test fun networkFailuresAndUnrecognizedProviderLabelsStaySanitized() {
         for (code in listOf("", "transport_error", "provider_error", "private-provider-message", "credential_authentication_failed: private-token")) {
             assertEquals(R.string.capture_failed, providerErrorMessageResource(code))

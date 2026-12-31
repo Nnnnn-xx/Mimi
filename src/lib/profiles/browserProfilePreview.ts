@@ -18,6 +18,7 @@ import {
   isChatCompletionsTranslation,
   isCustomSpeechProvider,
   isIndependentAsrProfile,
+  isOnDeviceProvider,
   isValidSpeechModelOverride,
   supportsSpeechTranslationMode,
   textTranslationForProfile,
@@ -475,9 +476,9 @@ export function deletePreviewCredentials(current: SettingsSnapshot, profileId: s
             credentialState: "missing",
             ...(isCustomSpeechProvider(profile.provider)
               || supportsSpeechTranslationMode(profile.provider)
-              || isIndependentAsrProfile(profile) && profile.provider !== "appleSpeech" && profile.provider !== "tinyAsr"
+              || isIndependentAsrProfile(profile) && !isOnDeviceProvider(profile.provider)
               ? { speechCredentialState: "missing" as const, textCredentialState: "missing" as const }
-              : profile.provider === "appleSpeech" || profile.provider === "tinyAsr" ? { textCredentialState: "missing" as const } : {})
+              : isOnDeviceProvider(profile.provider) ? { textCredentialState: "missing" as const } : {})
           }
           : profile,
     ),

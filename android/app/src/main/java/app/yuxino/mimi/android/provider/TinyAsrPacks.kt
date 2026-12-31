@@ -1,14 +1,31 @@
 package app.yuxino.mimi.android.provider
 
+import app.yuxino.mimi.android.R
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
-internal const val TINY_ASR_NOT_INSTALLED = "not_installed"
-internal const val TINY_ASR_DOWNLOADING = "downloading"
-internal const val TINY_ASR_INSTALLED = "installed"
+internal enum class TinyAsrPackStatus {
+    NOT_INSTALLED,
+    DOWNLOADING,
+    INSTALLED;
+
+    companion object {
+        fun parse(value: String?): TinyAsrPackStatus = when (value) {
+            "installed" -> INSTALLED
+            "downloading" -> DOWNLOADING
+            else -> NOT_INSTALLED
+        }
+    }
+}
+
+internal fun tinyAsrStatusResource(status: TinyAsrPackStatus): Int = when (status) {
+    TinyAsrPackStatus.INSTALLED -> R.string.speech_tinyasr_pack_installed
+    TinyAsrPackStatus.DOWNLOADING -> R.string.speech_tinyasr_pack_downloading
+    TinyAsrPackStatus.NOT_INSTALLED -> R.string.speech_tinyasr_pack_not_installed
+}
 
 /** Android Language Packs live under the app's files directory, shared with native Rust. */
 internal fun tinyAsrStorageRoot(filesDir: File): String =
@@ -19,15 +36,15 @@ internal data class TinyAsrPack(
     val packId: String,
     val modelLanguage: String,
     val packSizeBytes: Long,
-    val status: String,
+    val status: TinyAsrPackStatus,
     val downloadedBytes: Long,
     val totalBytes: Long,
     val host: String?,
     val error: String?,
 ) {
-    val installed: Boolean get() = status == TINY_ASR_INSTALLED
-    val downloading: Boolean get() = status == TINY_ASR_DOWNLOADING
-    val notInstalled: Boolean get() = !installed && !downloading
+    val installed: Boolean get() = status == TinyAsrPackStatus.INSTALLED
+    val downloading: Boolean get() = status == TinyAsrPackStatus.DOWNLOADING
+    val notInstalled: Boolean get() = status == TinyAsrPackStatus.NOT_INSTALLED
     val totalBytesForDisplay: Long get() = if (totalBytes > 0) totalBytes else packSizeBytes
     val progressPercent: Int
         get() = tinyAsrProgressPercent(downloadedBytes, totalBytesForDisplay)
@@ -47,17 +64,56 @@ internal data class TinyAsrSupportSnapshot(
 
 internal data class TinyAsrPackEvent(
     val packId: String,
-    val status: String,
+    val status: TinyAsrPackStatus,
     val downloadedBytes: Long,
     val totalBytes: Long,
     val host: String?,
     val error: String?,
     val revision: Long,
 ) {
-    val installed: Boolean get() = status == TINY_ASR_INSTALLED
-    val downloading: Boolean get() = status == TINY_ASR_DOWNLOADING
-    val notInstalled: Boolean get() = !installed && !downloading
+    val installed: Boolean get() = status == TinyAsrPackStatus.INSTALLED
+    val downloading: Boolean get() = status == TinyAsrPackStatus.DOWNLOADING
+    val notInstalled: Boolean get() = status == TinyAsrPackStatus.NOT_INSTALLED
     val progressPercent: Int get() = tinyAsrProgressPercent(downloadedBytes, totalBytes)
+}
+
+/** One renderable pack state, built from either a support snapshot or a poll event. */
+internal data class TinyAsrPackView(
+    val packId: String,
+    val status: TinyAsrPackStatus,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val packSizeBytes: Long,
+    val host: String?,
+    val error: String?,
+) {
+    val installed: Boolean get() = status == TinyAsrPackStatus.INSTALLED
+    val downloading: Boolean get() = status == TinyAsrPackStatus.DOWNLOADING
+    val notInstalled: Boolean get() = status == TinyAsrPackStatus.NOT_INSTALLED
+    val totalBytesForDisplay: Long get() = if (totalBytes > 0) totalBytes else packSizeBytes
+    val progressPercent: Int get() = tinyAsrProgressPercent(downloadedBytes, totalBytesForDisplay)
+
+    companion object {
+        fun from(pack: TinyAsrPack) = TinyAsrPackView(
+            packId = pack.packId,
+            status = pack.status,
+            downloadedBytes = pack.downloadedBytes,
+            totalBytes = pack.totalBytes,
+            packSizeBytes = pack.packSizeBytes,
+            host = pack.host,
+            error = pack.error,
+        )
+
+        fun from(event: TinyAsrPackEvent, packSizeBytes: Long) = TinyAsrPackView(
+            packId = event.packId,
+            status = event.status,
+            downloadedBytes = event.downloadedBytes,
+            totalBytes = event.totalBytes,
+            packSizeBytes = packSizeBytes,
+            host = event.host,
+            error = event.error,
+        )
+    }
 }
 
 internal fun tinyAsrProgressPercent(downloadedBytes: Long, totalBytes: Long): Int {
@@ -82,7 +138,7 @@ internal fun parseTinyAsrSupport(json: JSONObject): TinyAsrSupportSnapshot {
             packId = language.optString("packId"),
             modelLanguage = language.optString("modelLanguage"),
             packSizeBytes = language.optLong("packSizeBytes"),
-            status = language.optString("status", TINY_ASR_NOT_INSTALLED),
+            status = TinyAsrPackStatus.parse(language.optString("status")),
             downloadedBytes = language.optLong("downloadedBytes"),
             totalBytes = language.optLong("totalBytes"),
             host = language.optionalString("host"),
@@ -98,7 +154,7 @@ internal fun parseTinyAsrSupport(json: JSONObject): TinyAsrSupportSnapshot {
 
 internal fun parseTinyAsrPackEvent(json: JSONObject): TinyAsrPackEvent = TinyAsrPackEvent(
     packId = json.optString("packId"),
-    status = json.optString("status", TINY_ASR_NOT_INSTALLED),
+    status = TinyAsrPackStatus.parse(json.optString("status")),
     downloadedBytes = json.optLong("downloadedBytes"),
     totalBytes = json.optLong("totalBytes"),
     host = json.optionalString("host"),
@@ -132,6 +188,22 @@ internal fun tinyAsrErrorKind(code: String?): TinyAsrErrorKind = when (code) {
 
 internal fun interface TinyAsrDownloadCall {
     fun cancel()
+}
+
+/** The settings screen holds only a view handle; leaving must not cancel native download work. */
+internal class TinyAsrDownloadHandle {
+    private var call: TinyAsrDownloadCall? = null
+    val attached: Boolean get() = call != null
+
+    fun attach(download: TinyAsrDownloadCall) { call = download }
+    fun detachView() { call = null }
+
+    fun cancel(): Boolean {
+        val current = call ?: return false
+        call = null
+        current.cancel()
+        return true
+    }
 }
 
 /** Native pack operations only; all download policy lives in shared Rust. */

@@ -198,6 +198,34 @@ async fn typed_grok_text_probe_uses_its_fixed_endpoint_and_selected_text_proxy()
 }
 
 #[test]
+fn tiny_asr_preparation_and_probe_labels_keep_pack_reasons() {
+    for (label, reason) in [
+        (
+            "tinyasr_pack_not_installed",
+            ConnectionCheckReason::TinyAsrPackNotInstalled,
+        ),
+        (
+            "tinyasr_pack_downloading",
+            ConnectionCheckReason::TinyAsrPackDownloading,
+        ),
+        (
+            "tinyasr_language_unsupported",
+            ConnectionCheckReason::TinyAsrLanguageUnsupported,
+        ),
+        (
+            "tinyasr_translation_language_unsupported",
+            ConnectionCheckReason::TinyAsrLanguageUnsupported,
+        ),
+        (
+            "tinyasr_recognition_unavailable",
+            ConnectionCheckReason::TinyAsrRecognitionUnavailable,
+        ),
+    ] {
+        assert_eq!(preparation_failure(label).reason, Some(reason), "{label}");
+    }
+}
+
+#[test]
 fn apple_probe_reports_resource_recovery_without_network_or_credential_advice() {
     for (label, expected) in [
         ("apple_speech_setup_timeout", ConnectionCheckReason::Timeout),

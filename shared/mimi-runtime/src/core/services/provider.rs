@@ -283,12 +283,34 @@ impl ProviderKind {
         matches!(self, Self::CustomOpenAIHttpASR | Self::OpenRouter)
     }
 
+    /// Recognition that runs entirely on the user's device and stores no
+    /// credentials. On-device providers share source-override and UI rules.
+    pub const fn is_on_device(self) -> bool {
+        matches!(self, Self::AppleSpeech | Self::TinyAsr)
+    }
+
+    /// Provider-scoped label for a Source Language outside the provider catalog.
+    pub const fn language_unsupported_label(self) -> &'static str {
+        match self {
+            Self::TinyAsr => "tinyasr_language_unsupported",
+            Self::AppleSpeech => "apple_speech_language_unsupported",
+            _ => "invalid_configuration",
+        }
+    }
+
+    /// Provider-scoped label for a Source Language the text translator rejects.
+    pub const fn translation_language_unsupported_label(self) -> &'static str {
+        match self {
+            Self::TinyAsr => "tinyasr_translation_language_unsupported",
+            Self::AppleSpeech => "apple_speech_translation_language_unsupported",
+            _ => "invalid_configuration",
+        }
+    }
+
     pub const fn is_standalone_asr(self) -> bool {
         self.is_custom_speech()
-            || matches!(
-                self,
-                Self::AppleSpeech | Self::TinyAsr | Self::OpenRouterRealtimeAsr
-            )
+            || self.is_on_device()
+            || matches!(self, Self::OpenRouterRealtimeAsr)
     }
 
     pub const fn supports_text_translation(self) -> bool {

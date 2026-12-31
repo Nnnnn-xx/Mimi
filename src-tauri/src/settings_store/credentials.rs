@@ -366,10 +366,7 @@ impl SettingsStore {
         &self,
         profile: &ServiceProfile,
     ) -> Result<Option<String>, SecretStoreError> {
-        if matches!(
-            profile.provider,
-            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-        ) {
+        if profile.provider.is_on_device() {
             return Ok(None);
         }
         let account = credential_account(profile);
@@ -387,10 +384,7 @@ impl SettingsStore {
         &self,
         profile: &ServiceProfile,
     ) -> Result<(), String> {
-        if matches!(
-            profile.provider,
-            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-        ) {
+        if profile.provider.is_on_device() {
             return Ok(());
         }
         let account = credential_account(profile);
@@ -404,10 +398,7 @@ impl SettingsStore {
         value: &str,
         allow_collection_creation: bool,
     ) -> Result<(), String> {
-        if matches!(
-            profile.provider,
-            ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-        ) {
+        if profile.provider.is_on_device() {
             return Err(
                 crate::core::services::credentials::ProviderCredentialsError::ProviderMismatch
                     .to_string(),

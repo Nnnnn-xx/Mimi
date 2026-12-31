@@ -101,18 +101,18 @@ class ProviderLanguageCatalogTest {
         val expected = catalog.getJSONArray("sourceLanguages").let { values ->
             (0 until values.length()).map(values::getString)
         }
-        val sources = ServiceProvider.TINYASR.sourcesForTranslation(TextTranslationProvider.NONE)
+        val sources = ServiceProvider.TINY_ASR.sourcesForTranslation(TextTranslationProvider.NONE)
         assertEquals(expected, sources)
         assertFalse("auto" in sources)
         assertFalse("tl" in sources)
         assertFalse("wuu" in sources)
         assertTrue("en" in sources && "en-GB" in sources && "zh_tw" in sources && "ar-EG" in sources)
-        assertEquals("en" to "original", ServiceProvider.TINYASR.normalize("en", "original", TextTranslationProvider.NONE))
-        assertEquals("zh" to "original", ServiceProvider.TINYASR.normalize("auto", "original", TextTranslationProvider.NONE))
-        assertFalse(ServiceProvider.TINYASR.supportsPair("tl", "original", TextTranslationProvider.NONE))
-        val speech = ServiceConfiguration(ServiceProvider.TINYASR, emptyMap())
-        assertTrue(ServiceProvider.TINYASR.configured(emptyMap()))
-        assertEquals("tinyAsr", ServiceProvider.TINYASR.wireProvider)
+        assertEquals("en" to "original", ServiceProvider.TINY_ASR.normalize("en", "original", TextTranslationProvider.NONE))
+        assertEquals("zh" to "original", ServiceProvider.TINY_ASR.normalize("auto", "original", TextTranslationProvider.NONE))
+        assertFalse(ServiceProvider.TINY_ASR.supportsPair("tl", "original", TextTranslationProvider.NONE))
+        val speech = ServiceConfiguration(ServiceProvider.TINY_ASR, emptyMap())
+        assertTrue(ServiceProvider.TINY_ASR.configured(emptyMap()))
+        assertEquals("tinyAsr", ServiceProvider.TINY_ASR.wireProvider)
         assertEquals("tinyAsr", buildRuntimeConfiguration(speech, TranslationConfiguration(provider = TextTranslationProvider.NONE),
             "en", "original", "lite").getJSONObject("credentials").getString("kind"))
     }

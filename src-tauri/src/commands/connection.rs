@@ -5,7 +5,6 @@ use super::settings::emit_settings_snapshot;
 use super::AppState;
 use crate::core::models::SourceLanguage;
 use crate::core::services::credentials::ProviderCredentials;
-use crate::core::services::provider::ProviderKind;
 use tauri::AppHandle;
 
 /// List the selectable speech recognition models from the configured HTTP ASR
@@ -101,7 +100,7 @@ pub async fn profile_test_connection(
         .find(|p| p.id == profile_id)
         .ok_or("profile_not_found")?;
     if source_language.is_some()
-        && (profile.provider != ProviderKind::AppleSpeech
+        && (!profile.provider.is_on_device()
             || stage != Some(ConnectionCheckStage::Speech)
             || credentials.is_some())
     {
@@ -155,7 +154,7 @@ pub async fn profile_test_connection(
                 }
             }
         };
-        if stage == ConnectionCheckStage::Speech && profile.provider == ProviderKind::AppleSpeech {
+        if stage == ConnectionCheckStage::Speech && profile.provider.is_on_device() {
             // The native check refreshes resource status even on failure. Keep
             // its ready/unknown result in sync with the settings resource row.
             emit_settings_snapshot(&app, &state.settings)?;
@@ -180,7 +179,7 @@ pub async fn profile_test_connection(
         }
     };
     let diagnostic = check_service(&configuration).await;
-    if profile.provider == ProviderKind::AppleSpeech {
+    if profile.provider.is_on_device() {
         emit_settings_snapshot(&app, &state.settings)?;
     }
     Ok(diagnostic)

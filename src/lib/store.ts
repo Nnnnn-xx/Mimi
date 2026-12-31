@@ -43,6 +43,8 @@ import {
 } from "./ipc";
 import { setStoredUiLanguage } from "./i18n";
 import {
+  isOnDeviceProvider,
+  languageUnsupportedLabel,
   sourceLanguagesForSettings,
   targetLanguagesForSettings,
   targetLanguageAfterSourceSwitch,
@@ -548,8 +550,8 @@ export const useStore = create<StoreState>()((set, get) => ({
     if (sourceLanguage) {
       ensureProfileMutationsAllowed(get().session);
       const provider = get().settings.profiles.find(profile => profile.id === profileId)?.provider;
-      if ((provider !== "appleSpeech" && provider !== "tinyAsr") || sourceLanguage === "auto") {
-        throw new Error(provider === "tinyAsr" ? "tinyasr_language_unsupported" : "apple_speech_language_unsupported");
+      if (!isOnDeviceProvider(provider) || sourceLanguage === "auto") {
+        throw new Error(languageUnsupportedLabel(provider));
       }
     }
     if (isTauri) {

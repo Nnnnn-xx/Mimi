@@ -388,8 +388,23 @@ function declaredCustomSources(profile: ServiceProfile, sources: readonly Source
   return sources.filter(source => source === "auto" || declared == null || declared.includes(source));
 }
 
+/** Recognition that runs on-device and stores no credentials. */
+export function isOnDeviceProvider(provider: ServiceProvider | undefined): boolean {
+  return provider === "appleSpeech" || provider === "tinyAsr";
+}
+
+/** Provider-scoped label for a Source Language outside the provider catalog. */
+export function languageUnsupportedLabel(provider: ServiceProvider | undefined): string {
+  return provider === "tinyAsr" ? "tinyasr_language_unsupported" : "apple_speech_language_unsupported";
+}
+
+/** Provider-scoped label for a Source Language the text translator rejects. */
+export function translationLanguageUnsupportedLabel(provider: ServiceProvider | undefined): string {
+  return provider === "tinyAsr" ? "tinyasr_translation_language_unsupported" : "apple_speech_translation_language_unsupported";
+}
+
 export function isStandaloneAsrProvider(provider: ServiceProvider): boolean {
-  return provider === "appleSpeech" || provider === "tinyAsr" || provider === "openRouterRealtimeAsr" || isCustomSpeechProvider(provider);
+  return isOnDeviceProvider(provider) || provider === "openRouterRealtimeAsr" || isCustomSpeechProvider(provider);
 }
 
 export function credentialStateForTarget(profile: ServiceProfile | undefined, target: TargetLanguage): CredentialState {
@@ -481,9 +496,9 @@ function capabilitiesForSettings(
     (profile.provider !== "xAIRealtime" || (native.xaiSpeechMode ?? "voice") === (profile.xaiSpeechMode ?? "voice")) &&
     (!supportsSpeechTranslationMode(profile.provider) || (native.speechTranslationMode ?? "simultaneous") === (profile.speechTranslationMode ?? "simultaneous")) &&
     (profile.provider !== "alibabaCloud" || textTranslationForProfile(profile) !== "followService" || (native.qwenMtModel ?? "lite") === (profile.qwenMtModel ?? "lite")) &&
-    Array.isArray(native.sourceLanguages) && (profile.provider === "appleSpeech" || profile.provider === "tinyAsr" || appleTranslation || native.sourceLanguages.length > 0) &&
+    Array.isArray(native.sourceLanguages) && (isOnDeviceProvider(profile.provider) || appleTranslation || native.sourceLanguages.length > 0) &&
     Array.isArray(native.targetLanguages) && native.targetLanguages.length > 0 &&
-    native.sourceLanguages.every((code) => SOURCE_CODES.has(code) && (((profile.provider !== "appleSpeech" && profile.provider !== "tinyAsr") && (!appleTranslation || target === "original")) || code !== "auto")) &&
+    native.sourceLanguages.every((code) => SOURCE_CODES.has(code) && ((!isOnDeviceProvider(profile.provider) && (!appleTranslation || target === "original")) || code !== "auto")) &&
     native.targetLanguages.every((code) => TARGET_CODES.has(code))
   ) {
     return {

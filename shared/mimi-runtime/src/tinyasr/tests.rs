@@ -22,7 +22,7 @@ fn catalog_pins_every_pack_file_and_covered_languages() {
         assert_eq!(pack.vad, VAD_FILE);
         assert!(!pack.languages.is_empty());
         assert_eq!(
-            pack.url(&pack.recognizer),
+            pack.url("https://huggingface.co", &pack.recognizer),
             format!(
                 "https://huggingface.co/TelegramMessenger/TinyASR/resolve/{PINNED_REVISION}/models/{}.tzf.gz",
                 pack.id
@@ -88,7 +88,7 @@ fn mapping_collapses_variants_and_never_offers_unmapped_or_automatic() {
         SourceLanguage::EuropeanSpanish,
         SourceLanguage::MexicanSpanish,
     ] {
-        assert_eq!(model_language(source), Some("es"));
+        assert_eq!(mapping(source).unwrap().model_language, "es");
         assert_eq!(mapping(source).unwrap().pack_id, "en-es-it-pt");
     }
     for source in [
@@ -96,7 +96,7 @@ fn mapping_collapses_variants_and_never_offers_unmapped_or_automatic() {
         SourceLanguage::BrazilianPortuguese,
         SourceLanguage::EuropeanPortuguese,
     ] {
-        assert_eq!(model_language(source), Some("pt"));
+        assert_eq!(mapping(source).unwrap().model_language, "pt");
     }
     assert_eq!(
         mapping(SourceLanguage::Chinese),
@@ -120,18 +120,30 @@ fn mapping_collapses_variants_and_never_offers_unmapped_or_automatic() {
         })
     );
     assert_eq!(
-        model_language(SourceLanguage::ArabicUnitedArabEmirates),
-        Some("ar")
-    );
-    assert_eq!(model_language(SourceLanguage::Norwegian), Some("no-Bokmål"));
-    assert_eq!(model_language(SourceLanguage::Uzbek), Some("uz-Latn"));
-    assert_eq!(
-        model_language(SourceLanguage::CentralKurdish),
-        Some("ku-Sorani")
+        mapping(SourceLanguage::ArabicUnitedArabEmirates)
+            .unwrap()
+            .model_language,
+        "ar"
     );
     assert_eq!(
-        model_language(SourceLanguage::NorthernKurdish),
-        Some("ku-Kurmanji")
+        mapping(SourceLanguage::Norwegian).unwrap().model_language,
+        "no-Bokmål"
+    );
+    assert_eq!(
+        mapping(SourceLanguage::Uzbek).unwrap().model_language,
+        "uz-Latn"
+    );
+    assert_eq!(
+        mapping(SourceLanguage::CentralKurdish)
+            .unwrap()
+            .model_language,
+        "ku-Sorani"
+    );
+    assert_eq!(
+        mapping(SourceLanguage::NorthernKurdish)
+            .unwrap()
+            .model_language,
+        "ku-Kurmanji"
     );
 
     for source in [

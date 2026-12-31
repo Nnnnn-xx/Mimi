@@ -11,6 +11,7 @@ import {
   defaultSpeechEndpointBase,
   isCustomSpeechProvider,
   isIndependentAsrProfile,
+  isOnDeviceProvider,
   supportsSpeechTranslationMode,
   textTranslationForProfile,
   usesAlibabaRealtime,
@@ -161,7 +162,7 @@ export function ServiceProfileEditor({
     hasIndependentTextProxy &&
     textTranslationForProfile(profile) !== "apple" &&
     (!isIndependentAsrProfile(profile) || textTranslationForProfile(profile) !== "followService");
-  const nativeSpeech = profile.provider === "appleSpeech" || profile.provider === "tinyAsr";
+  const nativeSpeech = isOnDeviceProvider(profile.provider);
 
   const SelectedCredentialEditor =
     profile.provider === "appleSpeech"
@@ -215,6 +216,38 @@ export function ServiceProfileEditor({
     ) : profile.provider === "openRouterRealtime" ? speechModelOverrideControl : undefined;
 
   const credentialState = credentialStateForTarget(profile, settings.targetLanguage);
+  const sharedEditorProps = {
+    settings,
+    requiresStop,
+    sourceLanguage: settings.sourceLanguage,
+    targetLanguage: settings.targetLanguage,
+    translationLanguageControls: profile.id === settings.activeProfileId ? () => (
+      // Language writes belong to the active configuration, not the
+      // inactive profile whose credentials happen to be open.
+      <ProfileLanguageSettings settings={settings} embedded hideSourceLanguage busy={selectionDisabled} />
+    ) : undefined,
+    speechModeSettings,
+    resourceRefreshDisabled: actionPending,
+    languageChangesDisabled: selectionDisabled,
+    onBusyChange: (busy: boolean) => onPrepareResourceBusyChange(profile.id, busy),
+    onNativeTranslationBusyChange,
+    onNativeTranslationPrepared: () => onNativeTranslationPrepared(profile.id),
+    onSelectProfile: onSelectAppleProfile,
+    textConnectionCheck: (draft: ProviderCredentialsInput | null | undefined) => renderConnectionCheck(profile, "text", draft),
+    profile,
+    inputId: `profile-api-key-${profile.id}`,
+    disabled: mutationsDisabled,
+    busy: credentialBusy,
+    visible,
+    feedback,
+    onSaveTranslationName: (route: TextTranslationNameDraft["route"], name: string) => onSaveTranslationName(profile, route, name),
+    onSaveRecognitionName: (name: string) => onSaveRecognitionName(profile.id, name),
+    onSave: (replacement: ProviderCredentialsInput) => onSaveCredential(profile.id, replacement),
+    onRequestDelete: () => onRequestCredentialDelete(profile.id),
+    onConfirmDelete: () => onConfirmCredentialDelete(profile.id),
+    confirmingDelete: confirmingCredentialDelete,
+    onCancelDelete: onCancelCredentialDelete,
+  };
   return (
     <div className="service-detail" hidden={hidden}>
       <div className="service-detail__header">
@@ -341,65 +374,23 @@ export function ServiceProfileEditor({
         <div className="service-detail__connection service-editor-module service-editor-module--connection">
           {profile.provider === "tinyAsr" ? (
             <TinyAsrSettings
+              {...sharedEditorProps}
               support={tinyAsr.support}
-              settings={settings}
-              requiresStop={requiresStop}
               loading={tinyAsr.loading}
               failed={tinyAsr.failed}
-              sourceLanguage={settings.sourceLanguage}
-              targetLanguage={settings.targetLanguage}
-              translationLanguageControls={profile.id === settings.activeProfileId ? () => (
-                <ProfileLanguageSettings settings={settings} embedded hideSourceLanguage busy={selectionDisabled} />
-              ) : undefined}
-              speechModeSettings={speechModeSettings}
-              resourceRefreshDisabled={actionPending}
-              languageChangesDisabled={selectionDisabled}
               onRetry={tinyAsr.refresh}
               onPrepared={tinyAsr.update}
-              onBusyChange={(busy) => onPrepareResourceBusyChange(profile.id, busy)}
-              onNativeTranslationBusyChange={onNativeTranslationBusyChange}
-              onNativeTranslationPrepared={() => onNativeTranslationPrepared(profile.id)}
-              onSelectProfile={onSelectAppleProfile}
               connectionCheck={(draft: ProviderCredentialsInput | null | undefined, sourceLanguage?: SourceLanguage) =>
                 renderConnectionCheck(profile, "speech", draft, sourceLanguage)}
-              textConnectionCheck={(draft) => renderConnectionCheck(profile, "text", draft)}
               key={`${profile.id}:${profile.provider}`}
-              profile={profile}
-              inputId={`profile-api-key-${profile.id}`}
-              disabled={mutationsDisabled}
-              busy={credentialBusy}
-              visible={visible}
-              feedback={feedback}
-              onSaveTranslationName={(route, name) => onSaveTranslationName(profile, route, name)}
-              onSaveRecognitionName={(name: string) => onSaveRecognitionName(profile.id, name)}
-              onSave={(replacement) => onSaveCredential(profile.id, replacement)}
-              onRequestDelete={() => onRequestCredentialDelete(profile.id)}
-              onConfirmDelete={() => onConfirmCredentialDelete(profile.id)}
-              confirmingDelete={confirmingCredentialDelete}
-              onCancelDelete={onCancelCredentialDelete}
             />
           ) : <SelectedCredentialEditor
+            {...sharedEditorProps}
             support={apple.support}
-            settings={settings}
-            requiresStop={requiresStop}
             loading={apple.loading}
             failed={apple.failed}
-            sourceLanguage={settings.sourceLanguage}
-            targetLanguage={settings.targetLanguage}
-            translationLanguageControls={profile.id === settings.activeProfileId ? () => (
-              // Language writes belong to the active configuration, not the
-              // inactive profile whose credentials happen to be open.
-              <ProfileLanguageSettings settings={settings} embedded hideSourceLanguage busy={selectionDisabled} />
-            ) : undefined}
-            speechModeSettings={speechModeSettings}
-            resourceRefreshDisabled={actionPending}
-            languageChangesDisabled={selectionDisabled}
             onRetry={apple.refresh}
             onPrepared={apple.update}
-            onBusyChange={(busy) => onPrepareResourceBusyChange(profile.id, busy)}
-            onNativeTranslationBusyChange={onNativeTranslationBusyChange}
-            onNativeTranslationPrepared={() => onNativeTranslationPrepared(profile.id)}
-            onSelectProfile={onSelectAppleProfile}
             connectionCheck={(draft: ProviderCredentialsInput | null | undefined, sourceLanguage?: SourceLanguage) =>
               renderConnectionCheck(
                 profile,
@@ -409,21 +400,7 @@ export function ServiceProfileEditor({
                 draft,
                 sourceLanguage,
               )}
-            textConnectionCheck={(draft) => renderConnectionCheck(profile, "text", draft)}
             key={`${profile.id}:${profile.provider}`}
-            profile={profile}
-            inputId={`profile-api-key-${profile.id}`}
-            disabled={mutationsDisabled}
-            busy={credentialBusy}
-            visible={visible}
-            feedback={feedback}
-            onSaveTranslationName={(route, name) => onSaveTranslationName(profile, route, name)}
-            onSaveRecognitionName={(name: string) => onSaveRecognitionName(profile.id, name)}
-            onSave={(replacement) => onSaveCredential(profile.id, replacement)}
-            onRequestDelete={() => onRequestCredentialDelete(profile.id)}
-            onConfirmDelete={() => onConfirmCredentialDelete(profile.id)}
-            confirmingDelete={confirmingCredentialDelete}
-            onCancelDelete={onCancelCredentialDelete}
           />}
         </div>
         {isCustomSpeechProvider(profile.provider) && (

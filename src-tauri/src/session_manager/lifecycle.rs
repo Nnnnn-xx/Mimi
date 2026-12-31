@@ -30,7 +30,6 @@ use crate::core::lifecycle::session::TranslationSessionController;
 use crate::core::models::SessionStatus;
 use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
 use crate::core::services::configuration::LiveTranslationConfiguration;
-use crate::core::services::provider::ProviderKind;
 use crate::pipeline_log;
 use mimi_runtime::core::lifecycle::health::AUDIO_DRAIN_TIMEOUT;
 use mimi_runtime::core::lifecycle::recovery::{provider_error_requires_user_action, NO_GENERATION};
@@ -348,10 +347,7 @@ impl SessionManager {
                 // Apple setup refreshes the resource cache before starting.
                 // Publish even rejected or superseded starts so every picker
                 // drops resources that disappeared since its last snapshot.
-                if matches!(
-                    configuration.provider,
-                    ProviderKind::AppleSpeech | ProviderKind::TinyAsr
-                ) {
+                if configuration.provider.is_on_device() {
                     self.publish_settings();
                 }
                 pipeline_log!("session establish failed label=provider_or_capture_setup");

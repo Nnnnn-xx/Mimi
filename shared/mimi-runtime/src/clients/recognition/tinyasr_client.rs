@@ -366,23 +366,19 @@ impl TinyAsrClient {
         let (commands_tx, commands_rx) = std::sync::mpsc::channel();
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let (done_tx, done_rx) = tokio::sync::oneshot::channel();
-        let weak = Arc::downgrade(&self.inner);
-        let lang = mapping.model_language.to_owned();
-        let context_phrases = self.inner.context_phrases.clone();
+        let worker = WorkerContext {
+            weak: Arc::downgrade(&self.inner),
+            models,
+            lang: mapping.model_language.to_owned(),
+            context_phrases: self.inner.context_phrases.clone(),
+            commands: commands_rx,
+            generation,
+            ready_tx,
+            done_tx,
+        };
         let join = std::thread::Builder::new()
             .name("mimi-tinyasr".to_string())
-            .spawn(move || {
-                worker_main(
-                    weak,
-                    models,
-                    lang,
-                    context_phrases,
-                    commands_rx,
-                    generation,
-                    ready_tx,
-                    done_tx,
-                )
-            })
+            .spawn(move || worker_main(worker))
             .map_err(|_| RECOGNITION_UNAVAILABLE)?;
 
         let ready = ready_rx.await.map_err(|_| RECOGNITION_UNAVAILABLE)?;
@@ -653,8 +649,7 @@ fn current_content_generation(weak: &Weak<Inner>) -> Option<u64> {
         .map(|inner| inner.content_generation.load(Ordering::SeqCst))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn worker_main(
+struct WorkerContext {
     weak: Weak<Inner>,
     models: Arc<dyn ScribeModels>,
     lang: String,
@@ -663,7 +658,19 @@ fn worker_main(
     generation: u64,
     ready_tx: tokio::sync::oneshot::Sender<Result<(), &'static str>>,
     done_tx: tokio::sync::oneshot::Sender<()>,
-) {
+}
+
+fn worker_main(worker: WorkerContext) {
+    let WorkerContext {
+        weak,
+        models,
+        lang,
+        context_phrases,
+        commands,
+        generation,
+        ready_tx,
+        done_tx,
+    } = worker;
     let Some(source_language) = weak
         .upgrade()
         .map(|inner| inner.source.raw_value().to_owned())

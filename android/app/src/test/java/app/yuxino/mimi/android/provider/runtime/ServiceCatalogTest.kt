@@ -111,7 +111,7 @@ class ServiceCatalogTest {
 
     @Test fun providerGroupsAndPresetsUseOneInternationalFirstOrderWithoutDroppingAnyService() {
         assertEquals(listOf("cloud", "local", "moreCloud", "custom"), SERVICE_PROVIDER_GROUPS.map { it.id })
-        assertEquals(listOf(ServiceProvider.TINYASR), SERVICE_PROVIDER_GROUPS[1].providers)
+        assertEquals(listOf(ServiceProvider.TINY_ASR), SERVICE_PROVIDER_GROUPS[1].providers)
         assertEquals(listOf(ServiceProvider.OPENAI, ServiceProvider.GEMINI, ServiceProvider.XAI, ServiceProvider.OPENROUTER, ServiceProvider.AZURE),
             SERVICE_PROVIDER_GROUPS.first().providers)
         assertEquals(listOf(ServiceProvider.CUSTOM_HTTP), SERVICE_PROVIDER_GROUPS.last().providers)
@@ -125,14 +125,14 @@ class ServiceCatalogTest {
         assertFalse(ServiceProvider.OPENROUTER_REALTIME_ASR.isHttpAsr)
         assertTrue(ServiceProvider.OPENROUTER_REALTIME_ASR.defaultsToOriginalCaptions)
         assertEquals(ServiceProvider.OPENROUTER, ServiceProvider.fromId("openrouter"))
-        assertTrue(ServiceProvider.TINYASR.defaultsToOriginalCaptions)
-        assertEquals(listOf(ServiceProvider.TINYASR), ORDERED_SERVICE_PROVIDERS.drop(5).take(1))
-        assertTrue(ServiceProvider.TINYASR.configured(emptyMap()))
-        assertEquals(84, ServiceProvider.TINYASR.sources.size)
-        assertFalse("auto" in ServiceProvider.TINYASR.sources)
-        assertEquals(listOf("original"), ServiceProvider.TINYASR.targets)
-        assertEquals("en", ServiceProvider.TINYASR.normalize("en", "original").first)
-        assertTrue(ServiceProvider.TINYASR.normalize("en", "zh", TextTranslationProvider.OPENAI_COMPATIBLE) ==
+        assertTrue(ServiceProvider.TINY_ASR.defaultsToOriginalCaptions)
+        assertEquals(listOf(ServiceProvider.TINY_ASR), ORDERED_SERVICE_PROVIDERS.drop(5).take(1))
+        assertTrue(ServiceProvider.TINY_ASR.configured(emptyMap()))
+        assertEquals(84, ServiceProvider.TINY_ASR.sources.size)
+        assertFalse("auto" in ServiceProvider.TINY_ASR.sources)
+        assertEquals(listOf("original"), ServiceProvider.TINY_ASR.targets)
+        assertEquals("en", ServiceProvider.TINY_ASR.normalize("en", "original").first)
+        assertTrue(ServiceProvider.TINY_ASR.normalize("en", "zh", TextTranslationProvider.OPENAI_COMPATIBLE) ==
             ("en" to "zh"))
         assertEquals(ORDERED_SERVICE_PROVIDERS.distinct(), ORDERED_SERVICE_PROVIDERS)
         assertEquals(
