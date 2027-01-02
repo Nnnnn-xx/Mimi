@@ -28,9 +28,12 @@ class TinyAsrJniTest {
             val support = exchange(JSONObject().put("operation", "tinyasr_support").put("storageRoot", root))
             assertEquals(true, support.getBoolean("available"))
             val languages = support.getJSONArray("languages")
-            assertEquals(84, languages.length())
-            val english = (0 until languages.length()).map { languages.getJSONObject(it) }
-                .single { it.getString("sourceLanguage") == "en" }
+            assertEquals(85, languages.length())
+            val parsed = (0 until languages.length()).map { languages.getJSONObject(it) }
+            val automatic = parsed.single { it.getString("sourceLanguage") == "auto" }
+            assertEquals("tinylid", automatic.getString("packId"))
+            assertEquals("not_installed", automatic.getString("status"))
+            val english = parsed.single { it.getString("sourceLanguage") == "en" }
             assertEquals("en-es-it-pt", english.getString("packId"))
             assertEquals("not_installed", english.getString("status"))
             assertFalse(english.getBoolean("installed"))

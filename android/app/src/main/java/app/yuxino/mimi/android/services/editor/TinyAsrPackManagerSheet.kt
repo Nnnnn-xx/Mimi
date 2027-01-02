@@ -65,7 +65,7 @@ internal class TinyAsrPackManagerSheet private constructor(
             controller.supportAsync { result ->
                 activity.runOnUiThread {
                     if (dismissed || activity.isDestroyed || activity.isFinishing || !dialog.isShowing) return@runOnUiThread
-                    result.onSuccess { renderSupport(it) }
+                    result.onSuccess { renderSupport(it) }.onFailure { syncPolling() }
                 }
             }
         }
@@ -111,7 +111,7 @@ internal class TinyAsrPackManagerSheet private constructor(
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
                 query = s?.toString().orEmpty()
-                renderList()
+                if (groups.isNotEmpty()) renderList()
             }
         })
         box.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -135,12 +135,21 @@ internal class TinyAsrPackManagerSheet private constructor(
         reloadSupport()
     }
 
+    private fun showSupportMessage(label: Int, retry: Boolean = false) {
+        empty.setText(label)
+        empty.visibility = View.VISIBLE
+        scroll.visibility = View.GONE
+        if (retry) empty.setOnClickListener { reloadSupport() } else empty.setOnClickListener(null)
+    }
+
     private fun reloadSupport() {
         if (dismissed || activity.isDestroyed) return
+        if (groups.isEmpty()) showSupportMessage(R.string.speech_tinyasr_loading)
         controller.supportAsync { result ->
             activity.runOnUiThread {
                 if (dismissed || activity.isDestroyed || activity.isFinishing || !dialog.isShowing) return@runOnUiThread
                 result.onSuccess { renderSupport(it) }
+                    .onFailure { if (groups.isEmpty()) showSupportMessage(R.string.speech_tinyasr_load_failed, retry = true) }
             }
         }
     }
@@ -176,10 +185,13 @@ internal class TinyAsrPackManagerSheet private constructor(
         options.removeAllViews()
         val visible = groups.filter { tinyAsrPackMatchesQuery(it, query) { code -> languageDisplayName(activity, code) } }
         if (visible.isEmpty()) {
+            empty.setText(R.string.speech_tinyasr_no_matching_languages)
+            empty.setOnClickListener(null)
             empty.visibility = View.VISIBLE
             scroll.visibility = View.GONE
             return
         }
+        empty.setOnClickListener(null)
         empty.visibility = View.GONE
         scroll.visibility = View.VISIBLE
         for (group in visible) {
@@ -327,6 +339,8 @@ internal class TinyAsrPackManagerSheet private constructor(
         errors.remove(group.packId)
         downloadingPackId = group.packId
         refreshAllRows()
+        var attached = false
+        var finished = false
         val call = controller.download(
             group.first.sourceLanguage,
             onProgress = { event ->
@@ -337,8 +351,12 @@ internal class TinyAsrPackManagerSheet private constructor(
             },
             onFinished = { _, error ->
                 activity.runOnUiThread {
+                    finished = true
                     if (downloadingPackId == group.packId) downloadingPackId = null
-                    download.detachView()
+                    if (attached) {
+                        download.detachView()
+                        attached = false
+                    }
                     if (error != null) errors[group.packId] = error
                     onChanged()
                     if (activity.isDestroyed || !dialog.isShowing) return@runOnUiThread
@@ -348,7 +366,10 @@ internal class TinyAsrPackManagerSheet private constructor(
                 }
             },
         )
-        download.attach(call)
+        if (!finished) {
+            attached = true
+            download.attach(call)
+        }
         syncPolling()
     }
 

@@ -119,12 +119,10 @@ fn manager_for_root(
 
 fn ensure_manager(root: &Path) -> Result<Arc<catalog::PackManager>, &'static str> {
     if let Some(manager) = catalog::packs_manager() {
-        return manager_for_root(Arc::clone(manager), root);
+        return manager_for_root(manager, root);
     }
     catalog::initialize_packs(root.to_path_buf()).map_err(|_| STORAGE_UNAVAILABLE)?;
-    let manager = catalog::packs_manager()
-        .cloned()
-        .ok_or(STORAGE_UNAVAILABLE)?;
+    let manager = catalog::packs_manager().ok_or(STORAGE_UNAVAILABLE)?;
     manager_for_root(manager, root)
 }
 
@@ -138,7 +136,7 @@ fn resolve_manager(
     if let Some(value) = storage_root_value {
         return ensure_manager(&storage_root(value)?);
     }
-    catalog::packs_manager().cloned().ok_or(STORAGE_UNAVAILABLE)
+    catalog::packs_manager().ok_or(STORAGE_UNAVAILABLE)
 }
 
 fn manager_error(code: String) -> &'static str {
@@ -237,10 +235,15 @@ fn dispatch(
             storage_root: root,
         } => {
             let network = network.resolve()?;
-            let mapping =
-                catalog::mapping(source_language).ok_or("tinyasr_language_unsupported")?;
+            let pack_id = if source_language == SourceLanguage::Automatic {
+                catalog::LID_PACK_ID
+            } else {
+                catalog::mapping(source_language)
+                    .ok_or("tinyasr_language_unsupported")?
+                    .pack_id
+            };
             let manager = resolve_manager(injected, root.as_deref())?;
-            let handle = register_handle(mapping.pack_id)?;
+            let handle = register_handle(pack_id)?;
             if let Err(error) = crate::runtime::executor()
                 .block_on(manager.prepare_source(source_language, network))
             {
@@ -742,17 +745,22 @@ mod tests {
             &manager,
         )
         .unwrap();
-        assert_eq!(
-            exchange_with(
-                &json!({
-                    "operation": "tinyasr_prepare",
-                    "sourceLanguage": "auto",
-                    "network": direct_network(),
-                }),
-                &manager
-            ),
-            Err("tinyasr_language_unsupported")
-        );
+        let auto_handle = exchange_with(
+            &json!({
+                "operation": "tinyasr_prepare",
+                "sourceLanguage": "auto",
+                "network": direct_network(),
+            }),
+            &manager,
+        )
+        .unwrap()["handle"]
+            .as_u64()
+            .unwrap();
+        exchange_with(
+            &json!({"operation": "tinyasr_cancel", "handle": auto_handle}),
+            &manager,
+        )
+        .unwrap();
         assert_eq!(
             exchange_with(
                 &json!({"operation": "tinyasr_delete", "packId": "missing"}),

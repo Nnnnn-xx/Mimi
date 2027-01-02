@@ -231,10 +231,10 @@ describe("provider capabilities", () => {
     expect(withoutApple.flatMap(group => group.providers)).not.toContain("appleSpeech");
   });
 
-  it("offers TinyAsr only mapped source languages with no automatic detection", () => {
+  it("offers TinyAsr mapped source languages plus automatic detection", () => {
     const capabilities = capabilitiesForProvider("tinyAsr");
     expect(capabilities.sourceLanguages).toEqual(languageCatalogs.tinyAsr.sourceLanguages);
-    expect(capabilities.sourceLanguages).not.toContain("auto");
+    expect(capabilities.sourceLanguages[0]).toBe("auto");
     expect(capabilities.sourceLanguages).not.toContain("tl");
     expect(capabilities.sourceLanguages).not.toContain("wuu");
     expect(capabilities.sourceLanguages).toContain("en-GB");
@@ -244,8 +244,9 @@ describe("provider capabilities", () => {
     const profile = { id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "present" } as const;
     expect(capabilitiesForProfile(profile).sourceLanguages).toEqual(languageCatalogs.tinyAsr.sourceLanguages);
     expect(sourceLanguagesForSettings({ ...BASE_SETTINGS, profiles: [profile], activeProfileId: profile.id })).toEqual(languageCatalogs.tinyAsr.sourceLanguages);
-    expect(capabilitiesForProfile({ ...profile, textTranslation: "deepL" }, "zh").sourceLanguages)
-      .toEqual(languageCatalogs.tinyAsr.sourceLanguages.filter(code => (languageCatalogs.deepL.sourceLanguages as readonly string[]).includes(code)));
+    const deepL = capabilitiesForProfile({ ...profile, textTranslation: "deepL" }, "zh").sourceLanguages;
+    expect(deepL).toEqual(languageCatalogs.tinyAsr.sourceLanguages.filter(code => (languageCatalogs.deepL.sourceLanguages as readonly string[]).includes(code)));
+    expect(deepL).not.toContain("auto");
     expect(credentialStateForTarget(profile, "original")).toBe("present");
   });
 

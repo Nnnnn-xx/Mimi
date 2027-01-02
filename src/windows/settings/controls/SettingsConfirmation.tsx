@@ -15,6 +15,12 @@ export interface SettingsConfirmationProps {
   confirmLabel?: string;
   confirmIcon?: IconName;
   variant?: "default" | "danger";
+  extraAction?: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    icon?: IconName;
+  };
 }
 
 const THEME_PROPERTIES = [
@@ -46,6 +52,7 @@ export function SettingsConfirmation({
   confirmLabel = I18N.settings.confirmDelete,
   confirmIcon = "trash",
   variant = "danger",
+  extraAction,
 }: SettingsConfirmationProps) {
   const messageId = useId();
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -163,6 +170,11 @@ export function SettingsConfirmation({
             <button ref={cancelRef} type="button" className="settings-confirmation__button settings-confirmation__cancel" onClick={onCancel}>
               {cancelLabel}
             </button>
+            {extraAction && <button type="button" className="settings-confirmation__button settings-confirmation__cancel"
+              disabled={disabled || extraAction.disabled} onClick={extraAction.onClick}>
+              {extraAction.icon && <Icon name={extraAction.icon} />}
+              {extraAction.label}
+            </button>}
             {!hideConfirm && <button type="button" className={`settings-confirmation__button settings-confirmation__confirm settings-confirmation__confirm--${variant}`}
               disabled={disabled} onClick={onConfirm}>
               <Icon name={confirmIcon} />

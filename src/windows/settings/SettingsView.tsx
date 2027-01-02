@@ -531,7 +531,7 @@ export function SettingsView() {
             )}
 
             {activeCategory === "voice" && <div id="voice-settings-panel" className="settings-category-panel">
-              <VoiceSettings onOpenModels={() => selectCategory("service")} onOpenAppleResources={() => navigateToSettings("appleSpeechResources")} />
+              <VoiceSettings onOpenModels={() => selectCategory("service")} onOpenAppleResources={() => navigateToSettings("appleSpeechResources")} onOpenTinyAsrResources={() => navigateToSettings("activeProfile")} />
             </div>}
             {activeCategory === "glossary" && <div id="glossary-settings-panel" className="settings-category-panel">
               <GlossarySettings visible onOpenModels={() => selectCategory("service")} />

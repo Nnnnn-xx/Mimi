@@ -11,16 +11,46 @@ use crate::core::models::SourceLanguage;
 use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
 use crate::tinyasr as tinyasr_catalog;
 use crate::tinyasr::InstalledPack;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::Duration;
 use tinyasr::{Event, Models, Options, Session, Word, DEFAULT_CONTEXT_SCORE};
 
+fn model_threads() -> usize {
+    std::thread::available_parallelism()
+        .map(|threads| threads.get())
+        .unwrap_or(1)
+        .min(4)
+}
+
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(2);
-const CLEAR_TIMEOUT: Duration = Duration::from_secs(2);
-/// Bounded queued audio chunks between `send_audio` and the worker thread.
-const AUDIO_QUEUE_CAPACITY: usize = 4;
+const CLEAR_TIMEOUT: Duration = Duration::from_secs(6);
+/// Bounded audio buffered between `send_audio` and the worker thread. A
+/// sentence re-decode can block the CPU worker for over half a second; a
+/// count-based chunk queue stalled the shared audio ingress and reconnected.
+const AUDIO_BUFFER_SECONDS: usize = 6;
+const MAX_BUFFERED_AUDIO_SAMPLES: usize =
+    tinyasr_catalog::SAMPLE_RATE as usize * AUDIO_BUFFER_SECONDS;
+const AUDIO_QUEUE_CAPACITY: usize = MAX_BUFFERED_AUDIO_SAMPLES;
+/// Initial speech buffered before the first Automatic language detection.
+const AUTO_DETECT_INITIAL_SAMPLES: usize = tinyasr_catalog::SAMPLE_RATE as usize * 2;
+/// Further audio required between detection retries when no speech was found.
+const AUTO_DETECT_RETRY_SAMPLES: usize = tinyasr_catalog::SAMPLE_RATE as usize;
+/// Sliding detection window; older audio is dropped when it fills.
+const AUTO_DETECT_MAX_SAMPLES: usize = tinyasr_catalog::SAMPLE_RATE as usize * 8;
+/// Audio replayed into the recognizer after detection; older buffered context
+/// is dropped so the synchronous replay stays inside the bounded audio budget.
+const AUTO_DETECT_PUSH_SAMPLES: usize = tinyasr_catalog::SAMPLE_RATE as usize * 2;
+/// Rolling audio heard by the live switch detector.
+const AUTO_SWITCH_WINDOW_SAMPLES: usize = tinyasr_catalog::SAMPLE_RATE as usize * 3;
+/// New audio between live switch-detection attempts.
+const AUTO_SWITCH_DETECT_SAMPLES: usize = tinyasr_catalog::SAMPLE_RATE as usize * 6 / 5;
+/// New audio ignored by the live switch detector after a switch, preventing
+/// model-load churn and reconnect spikes on mixed or noisy speech.
+const AUTO_SWITCH_COOLDOWN_SAMPLES: usize = tinyasr_catalog::SAMPLE_RATE as usize * 2;
+/// Confidence that switches immediately without a second agreeing attempt.
+const AUTO_SWITCH_CONFIDENCE: f32 = 0.8;
 /// Local CPU finish decode covers queued audio plus the full-context open
 /// sentence, so it needs more than the 1 s remote-provider default while
 /// staying inside the shared 6 s provider stop bound.
@@ -41,10 +71,36 @@ trait ScribeModels: Send + Sync {
     fn open_session(&self, lang: &str) -> Result<Box<dyn ScribeSession + '_>, String>;
 }
 
+/// Loaded language-identification model for Automatic source sessions.
+trait LanguageDetector: Send + Sync {
+    fn detect(&self, audio: &[f32], candidates: &[&str]) -> Option<(String, f32)>;
+}
+
+impl LanguageDetector for tinyasr::lid::Model {
+    fn detect(&self, audio: &[f32], candidates: &[&str]) -> Option<(String, f32)> {
+        tinyasr::lid::Model::detect(self, audio, candidates)
+    }
+}
+
+#[derive(Clone)]
+struct AutoCandidate {
+    source: SourceLanguage,
+    model_language: &'static str,
+    pack_id: &'static str,
+    pack: InstalledPack,
+}
+
+#[derive(Clone)]
+struct AutoPlan {
+    detector: Arc<dyn LanguageDetector>,
+    candidates: Vec<AutoCandidate>,
+}
+
 /// Host seam: resolves the installed pack and loads its model files.
 trait ScribeBackend: Send + Sync {
     fn resolve_pack(&self, source: SourceLanguage) -> Result<InstalledPack, String>;
     fn load_models(&self, pack: &InstalledPack) -> Result<Arc<dyn ScribeModels>, String>;
+    fn resolve_auto(&self) -> Result<AutoPlan, String>;
 }
 
 impl ScribeSession for Session<'_> {
@@ -67,32 +123,46 @@ impl ScribeModels for Models {
     }
 
     fn open_session(&self, lang: &str) -> Result<Box<dyn ScribeSession + '_>, String> {
-        let session = Session::new(self, lang, Options::default())
-            .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        let session = Session::new(
+            self,
+            lang,
+            Options {
+                // Live caption sessions use greedy mid-sentence refreshes and
+                // space out re-decodes; sentence ends still use the full beam.
+                low_cpu: true,
+                ..Options::default()
+            },
+        )
+        .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
         Ok(Box::new(session))
     }
 }
 
 struct SystemBackend {
     manager: Option<Arc<tinyasr_catalog::PackManager>>,
+    detector: std::sync::Mutex<Option<Weak<dyn LanguageDetector>>>,
 }
 
 impl SystemBackend {
     fn global() -> Self {
-        Self { manager: None }
+        Self {
+            manager: None,
+            detector: std::sync::Mutex::new(None),
+        }
     }
 
     #[cfg(test)]
     fn with_manager(manager: Arc<tinyasr_catalog::PackManager>) -> Self {
         Self {
             manager: Some(manager),
+            detector: std::sync::Mutex::new(None),
         }
     }
 
     fn manager(&self) -> Option<Arc<tinyasr_catalog::PackManager>> {
         match &self.manager {
             Some(manager) => Some(Arc::clone(manager)),
-            None => tinyasr_catalog::packs_manager().cloned(),
+            None => tinyasr_catalog::packs_manager(),
         }
     }
 }
@@ -126,9 +196,97 @@ impl ScribeBackend for SystemBackend {
     }
 
     fn load_models(&self, pack: &InstalledPack) -> Result<Arc<dyn ScribeModels>, String> {
-        let models = Models::load_file(&pack.recognizer, &pack.vad)
+        let mut models = Models::load_file(&pack.recognizer, &pack.vad)
             .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        models.set_threads(model_threads());
         Ok(Arc::new(models))
+    }
+
+    fn resolve_auto(&self) -> Result<AutoPlan, String> {
+        let manager = self
+            .manager()
+            .ok_or_else(|| String::from("tinyasr_pack_not_installed"))?;
+        let support = manager.snapshot();
+        let lid_status = support
+            .languages
+            .iter()
+            .find(|language| language.source_language == SourceLanguage::Automatic)
+            .map(|language| &language.status);
+        match lid_status {
+            Some(tinyasr_catalog::TinyAsrPackStatus::Installed) => {}
+            Some(tinyasr_catalog::TinyAsrPackStatus::Downloading) => {
+                return Err(String::from("tinyasr_pack_downloading"));
+            }
+            _ => return Err(String::from("tinyasr_pack_not_installed")),
+        }
+        let lid = manager
+            .installed_pack(tinyasr_catalog::LID_PACK_ID)
+            .ok_or_else(|| String::from("tinyasr_pack_not_installed"))?;
+        let installed: HashSet<&str> = support
+            .languages
+            .iter()
+            .filter(|language| {
+                language.source_language != SourceLanguage::Automatic && language.installed
+            })
+            .map(|language| language.pack_id.as_str())
+            .collect();
+        if installed.is_empty() {
+            let downloading = support.languages.iter().any(|language| {
+                language.source_language != SourceLanguage::Automatic
+                    && language.status == tinyasr_catalog::TinyAsrPackStatus::Downloading
+            });
+            return Err(String::from(if downloading {
+                "tinyasr_pack_downloading"
+            } else {
+                "tinyasr_pack_not_installed"
+            }));
+        }
+        let mut seen = HashSet::new();
+        let mut candidates = Vec::new();
+        for (source, pack_id, model_language) in tinyasr_catalog::SOURCE_MAPPINGS {
+            if !installed.contains(pack_id) || !seen.insert(*model_language) {
+                continue;
+            }
+            let Some(pack) = manager.installed_pack(pack_id) else {
+                continue;
+            };
+            candidates.push(AutoCandidate {
+                source: *source,
+                model_language,
+                pack_id,
+                pack,
+            });
+        }
+        if candidates.is_empty() {
+            return Err("tinyasr_pack_not_installed".to_string());
+        }
+        if let Some(detector) = self
+            .detector
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(Weak::upgrade)
+        {
+            return Ok(AutoPlan {
+                detector,
+                candidates,
+            });
+        }
+        let lid_bytes =
+            std::fs::read(&lid.recognizer).map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        let vad_bytes = std::fs::read(&lid.vad).map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        let mut detector = tinyasr::lid::Model::from_bytes(&lid_bytes)
+            .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        detector
+            .set_vad(&vad_bytes)
+            .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?;
+        detector.set_threads(model_threads());
+        let detector: Arc<dyn LanguageDetector> = Arc::new(detector);
+        *self.detector.lock().unwrap() = Some(Arc::downgrade(&detector));
+        Ok(AutoPlan {
+            detector,
+            candidates,
+        })
     }
 }
 
@@ -136,14 +294,14 @@ impl ScribeBackend for SystemBackend {
 /// as soon as no session uses it.
 struct ScribeRuntime {
     backend: Arc<dyn ScribeBackend>,
-    models: tokio::sync::Mutex<HashMap<&'static str, Weak<dyn ScribeModels>>>,
+    models: std::sync::Mutex<HashMap<&'static str, Weak<dyn ScribeModels>>>,
 }
 
 impl ScribeRuntime {
     fn new(backend: Arc<dyn ScribeBackend>) -> Self {
         Self {
             backend,
-            models: tokio::sync::Mutex::new(HashMap::new()),
+            models: std::sync::Mutex::new(HashMap::new()),
         }
     }
 
@@ -152,9 +310,9 @@ impl ScribeRuntime {
         pack_id: &'static str,
         pack: &InstalledPack,
     ) -> Result<Arc<dyn ScribeModels>, String> {
-        let mut cache = self.models.lock().await;
-        if let Some(weak) = cache.get(pack_id) {
-            if let Some(models) = weak.upgrade() {
+        {
+            let cache = self.models.lock().unwrap();
+            if let Some(models) = cache.get(pack_id).and_then(Weak::upgrade) {
                 return Ok(models);
             }
         }
@@ -163,8 +321,39 @@ impl ScribeRuntime {
         let models = tokio::task::spawn_blocking(move || backend.load_models(&pack))
             .await
             .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())??;
+        let mut cache = self.models.lock().unwrap();
+        if let Some(models) = cache.get(pack_id).and_then(Weak::upgrade) {
+            return Ok(models);
+        }
         cache.insert(pack_id, Arc::downgrade(&models));
         Ok(models)
+    }
+
+    fn shared_models_sync(
+        &self,
+        pack_id: &'static str,
+        pack: &InstalledPack,
+    ) -> Result<Arc<dyn ScribeModels>, String> {
+        {
+            let cache = self.models.lock().unwrap();
+            if let Some(models) = cache.get(pack_id).and_then(Weak::upgrade) {
+                return Ok(models);
+            }
+        }
+        let models = self.backend.load_models(pack)?;
+        let mut cache = self.models.lock().unwrap();
+        if let Some(models) = cache.get(pack_id).and_then(Weak::upgrade) {
+            return Ok(models);
+        }
+        cache.insert(pack_id, Arc::downgrade(&models));
+        Ok(models)
+    }
+
+    async fn auto_plan(&self) -> Result<AutoPlan, String> {
+        let backend = Arc::clone(&self.backend);
+        tokio::task::spawn_blocking(move || backend.resolve_auto())
+            .await
+            .map_err(|_| RECOGNITION_UNAVAILABLE.to_string())?
     }
 }
 
@@ -245,6 +434,7 @@ enum Command {
         samples: Vec<f32>,
         content_generation: u64,
         _pending: crate::core::audio::pending_pcm::PendingPcmGuard,
+        _budget: tokio::sync::OwnedSemaphorePermit,
     },
     Clear {
         content_generation: u64,
@@ -265,6 +455,7 @@ enum WorkerExit {
 
 struct Worker {
     commands: tokio::sync::mpsc::Sender<Command>,
+    audio_budget: Arc<tokio::sync::Semaphore>,
     done: tokio::sync::oneshot::Receiver<WorkerExit>,
     join: Option<std::thread::JoinHandle<()>>,
 }
@@ -364,22 +555,35 @@ impl TinyAsrClient {
 
     async fn start(&self, generation: u64) -> Result<(), &'static str> {
         let source = self.inner.source;
-        let mapping = tinyasr_catalog::mapping(source).ok_or("tinyasr_language_unsupported")?;
-        let pack = self
-            .inner
-            .runtime
-            .backend
-            .resolve_pack(source)
-            .map_err(|label| label_from_str(&label))?;
-        let models = self
-            .inner
-            .runtime
-            .shared_models(mapping.pack_id, &pack)
-            .await
-            .map_err(|label| label_from_str(&label))?;
-        if !model_has_language(&models.langs(), mapping.model_language) {
-            return Err("tinyasr_language_unsupported");
-        }
+        let setup = if source == SourceLanguage::Automatic {
+            WorkerSetup::Auto(
+                self.inner
+                    .runtime
+                    .auto_plan()
+                    .await
+                    .map_err(|label| label_from_str(&label))?,
+            )
+        } else {
+            let mapping = tinyasr_catalog::mapping(source).ok_or("tinyasr_language_unsupported")?;
+            let backend = Arc::clone(&self.inner.runtime.backend);
+            let pack = tokio::task::spawn_blocking(move || backend.resolve_pack(source))
+                .await
+                .map_err(|_| RECOGNITION_UNAVAILABLE)?
+                .map_err(|label| label_from_str(&label))?;
+            let models = self
+                .inner
+                .runtime
+                .shared_models(mapping.pack_id, &pack)
+                .await
+                .map_err(|label| label_from_str(&label))?;
+            if !model_has_language(&models.langs(), mapping.model_language) {
+                return Err("tinyasr_language_unsupported");
+            }
+            WorkerSetup::Explicit {
+                models,
+                lang: mapping.model_language.to_owned(),
+            }
+        };
         if self.inner.generation.load(Ordering::SeqCst) != generation {
             return Err(NOT_CONNECTED);
         }
@@ -389,8 +593,8 @@ impl TinyAsrClient {
         let (done_tx, done_rx) = tokio::sync::oneshot::channel();
         let worker = WorkerContext {
             weak: Arc::downgrade(&self.inner),
-            models,
-            lang: mapping.model_language.to_owned(),
+            runtime: Arc::clone(&self.inner.runtime),
+            setup,
             context_phrases: self.inner.context_phrases.clone(),
             commands: commands_rx,
             generation,
@@ -419,6 +623,7 @@ impl TinyAsrClient {
         *self.inner.failure.lock().unwrap() = None;
         lifecycle.worker = Some(Worker {
             commands: commands_tx,
+            audio_budget: Arc::new(tokio::sync::Semaphore::new(MAX_BUFFERED_AUDIO_SAMPLES)),
             done: done_rx,
             join: Some(join),
         });
@@ -457,26 +662,57 @@ impl TinyAsrClient {
         let samples = pcm16le_to_f32(pcm);
         let gate = self.inner.pending_pcm.lock().unwrap().clone();
         let pending = gate.acquire();
-        let lifecycle = self.inner.lifecycle.lock().await;
-        if self.inner.finishing.load(Ordering::SeqCst)
+        let generation = self.inner.generation.load(Ordering::SeqCst);
+        let (commands, audio_budget, content_generation) = {
+            let lifecycle = self.inner.lifecycle.lock().await;
+            if self.inner.finishing.load(Ordering::SeqCst)
+                || !self.inner.connected.load(Ordering::SeqCst)
+            {
+                return Err(self.failure_error());
+            }
+            let Some(worker) = lifecycle.worker.as_ref() else {
+                return Err(self.failure_error());
+            };
+            (
+                worker.commands.clone(),
+                Arc::clone(&worker.audio_budget),
+                self.inner.content_generation.load(Ordering::SeqCst),
+            )
+        };
+        let cost = samples.len().min(MAX_BUFFERED_AUDIO_SAMPLES) as u32;
+        let budget = match audio_budget.acquire_many_owned(cost).await {
+            Ok(permit) => permit,
+            Err(_) => {
+                if self.inner.generation.load(Ordering::SeqCst) == generation {
+                    self.inner.connected.store(false, Ordering::SeqCst);
+                }
+                let label = *self
+                    .inner
+                    .failure
+                    .lock()
+                    .unwrap()
+                    .get_or_insert(RECOGNITION_UNAVAILABLE);
+                return Err(RecognitionClientError::TinyAsr(label.to_owned()));
+            }
+        };
+        if self.inner.generation.load(Ordering::SeqCst) != generation
+            || self.inner.finishing.load(Ordering::SeqCst)
             || !self.inner.connected.load(Ordering::SeqCst)
         {
             return Err(self.failure_error());
         }
-        let Some(worker) = lifecycle.worker.as_ref() else {
-            return Err(self.failure_error());
-        };
-        let content_generation = self.inner.content_generation.load(Ordering::SeqCst);
-        worker
-            .commands
+        commands
             .send(Command::Audio {
                 samples,
                 content_generation,
                 _pending: pending,
+                _budget: budget,
             })
             .await
             .map_err(|_| {
-                self.inner.connected.store(false, Ordering::SeqCst);
+                if self.inner.generation.load(Ordering::SeqCst) == generation {
+                    self.inner.connected.store(false, Ordering::SeqCst);
+                }
                 let label = *self
                     .inner
                     .failure
@@ -794,15 +1030,224 @@ fn current_content_generation(weak: &Weak<Inner>) -> Option<u64> {
         .map(|inner| inner.content_generation.load(Ordering::SeqCst))
 }
 
+enum WorkerSetup {
+    Explicit {
+        models: Arc<dyn ScribeModels>,
+        lang: String,
+    },
+    Auto(AutoPlan),
+}
+
 struct WorkerContext {
     weak: Weak<Inner>,
-    models: Arc<dyn ScribeModels>,
-    lang: String,
+    runtime: Arc<ScribeRuntime>,
+    setup: WorkerSetup,
     context_phrases: Vec<String>,
     commands: tokio::sync::mpsc::Receiver<Command>,
     generation: u64,
     ready_tx: tokio::sync::oneshot::Sender<Result<(), &'static str>>,
     done_tx: tokio::sync::oneshot::Sender<WorkerExit>,
+}
+
+struct AutoDetected {
+    candidate: AutoCandidate,
+    buffered: Vec<f32>,
+    content_generation: u64,
+    detector: Arc<dyn LanguageDetector>,
+    candidates: Vec<AutoCandidate>,
+}
+
+struct LiveDetectionRequest {
+    epoch: u64,
+    audio: Vec<f32>,
+}
+
+struct LiveDetectionResult {
+    epoch: u64,
+    detected: Option<(String, f32)>,
+}
+
+/// Runs tinylid on its own thread so language checks never stall the CPU
+/// recognizer worker. Only one snapshot is in flight; stale generations are
+/// discarded by epoch.
+struct LiveDetector {
+    requests: std::sync::mpsc::Sender<LiveDetectionRequest>,
+    results: std::sync::mpsc::Receiver<LiveDetectionResult>,
+    in_flight: bool,
+    epoch: u64,
+}
+
+impl LiveDetector {
+    fn start(detector: Arc<dyn LanguageDetector>, candidates: Vec<&'static str>) -> Self {
+        let (requests, request_rx) = std::sync::mpsc::channel::<LiveDetectionRequest>();
+        let (result_tx, results) = std::sync::mpsc::channel::<LiveDetectionResult>();
+        let _ = std::thread::Builder::new()
+            .name("tinyasr-lid".into())
+            .spawn(move || {
+                while let Ok(request) = request_rx.recv() {
+                    let detected = detector.detect(&request.audio, &candidates);
+                    if result_tx
+                        .send(LiveDetectionResult {
+                            epoch: request.epoch,
+                            detected,
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        Self {
+            requests,
+            results,
+            in_flight: false,
+            epoch: 0,
+        }
+    }
+
+    fn request(&mut self, audio: Vec<f32>) {
+        if self.in_flight {
+            return;
+        }
+        if self
+            .requests
+            .send(LiveDetectionRequest {
+                epoch: self.epoch,
+                audio,
+            })
+            .is_ok()
+        {
+            self.in_flight = true;
+        }
+    }
+
+    fn poll(&mut self) -> Option<Option<(String, f32)>> {
+        match self.results.try_recv() {
+            Ok(result) => {
+                self.in_flight = false;
+                (result.epoch == self.epoch).then_some(result.detected)
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.in_flight = false;
+                None
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+    }
+}
+
+struct AutoSession {
+    live: LiveDetector,
+    candidates: Vec<AutoCandidate>,
+    current_language: String,
+    rolling: Vec<f32>,
+    since_detect: usize,
+    cooldown_samples: usize,
+    pending_switch: Option<(String, u8)>,
+}
+
+impl AutoSession {
+    fn new(
+        detector: Arc<dyn LanguageDetector>,
+        candidates: Vec<AutoCandidate>,
+        current_language: &str,
+    ) -> Self {
+        let candidate_codes = candidates
+            .iter()
+            .map(|candidate| candidate.model_language)
+            .collect();
+        Self {
+            live: LiveDetector::start(detector, candidate_codes),
+            candidates,
+            current_language: current_language.to_owned(),
+            rolling: Vec::new(),
+            since_detect: 0,
+            cooldown_samples: 0,
+            pending_switch: None,
+        }
+    }
+
+    fn reset_audio(&mut self) {
+        self.rolling.clear();
+        self.since_detect = 0;
+        self.pending_switch = None;
+        self.live.reset();
+    }
+
+    fn observe(&mut self, samples: &[f32]) -> Option<AutoCandidate> {
+        self.rolling.extend_from_slice(samples);
+        if self.rolling.len() > AUTO_SWITCH_WINDOW_SAMPLES {
+            let excess = self.rolling.len() - AUTO_SWITCH_WINDOW_SAMPLES;
+            self.rolling.drain(..excess);
+        }
+        self.since_detect += samples.len();
+        self.cooldown_samples = self.cooldown_samples.saturating_sub(samples.len());
+        let mut switch = None;
+        if let Some(result) = self.live.poll() {
+            if let Some((detected, confidence)) = result {
+                if let Some(candidate) = self
+                    .candidates
+                    .iter()
+                    .find(|candidate| candidate.model_language.eq_ignore_ascii_case(&detected))
+                    .cloned()
+                {
+                    if candidate
+                        .model_language
+                        .eq_ignore_ascii_case(&self.current_language)
+                    {
+                        self.pending_switch = None;
+                    } else {
+                        let count = match &self.pending_switch {
+                            Some((language, count)) if language.eq_ignore_ascii_case(&detected) => {
+                                count + 1
+                            }
+                            _ => 1,
+                        };
+                        if count >= 2 || confidence >= AUTO_SWITCH_CONFIDENCE {
+                            self.pending_switch = None;
+                            switch = Some(candidate);
+                        } else {
+                            self.pending_switch = Some((detected, count));
+                        }
+                    }
+                }
+            } else {
+                self.pending_switch = None;
+            }
+        }
+        if switch.is_none()
+            && self.cooldown_samples == 0
+            && !self.live.in_flight
+            && self.since_detect >= AUTO_SWITCH_DETECT_SAMPLES
+        {
+            self.since_detect = 0;
+            self.live.request(self.rolling.clone());
+        }
+        switch
+    }
+}
+
+enum SessionOutcome {
+    Exit(WorkerExit),
+    Switch {
+        candidate: Box<AutoCandidate>,
+        buffered: Vec<f32>,
+        content_generation: u64,
+        current_id: u64,
+        auto: Box<AutoSession>,
+    },
+}
+
+fn tail_samples(samples: &[f32], max: usize) -> Vec<f32> {
+    if samples.len() <= max {
+        samples.to_vec()
+    } else {
+        samples[samples.len() - max..].to_vec()
+    }
 }
 
 fn open_scribe_session<'a>(
@@ -857,51 +1302,326 @@ fn spawn_finish_cleanup(
 fn worker_main(worker: WorkerContext) {
     let WorkerContext {
         weak,
-        models,
-        lang,
+        runtime,
+        setup,
         context_phrases,
         mut commands,
         generation,
         ready_tx,
         done_tx,
     } = worker;
-    let Some(source_language) = weak
+    let Some(initial_source_language) = weak
         .upgrade()
         .map(|inner| inner.source.raw_value().to_owned())
     else {
         let _ = ready_tx.send(Err(RECOGNITION_UNAVAILABLE));
         return;
     };
-    let mut session = match open_scribe_session(models.as_ref(), &lang, &context_phrases) {
-        Ok(session) => Some(session),
-        Err(label) => {
-            let _ = ready_tx.send(Err(label));
-            return;
+    let exit = match setup {
+        WorkerSetup::Explicit { models, lang } => {
+            let session = match open_scribe_session(models.as_ref(), &lang, &context_phrases) {
+                Ok(session) => session,
+                Err(label) => {
+                    let _ = ready_tx.send(Err(label));
+                    return;
+                }
+            };
+            let _ = ready_tx.send(Ok(()));
+            let last = current_content_generation(&weak).unwrap_or(0);
+            match run_session_loop(
+                &weak,
+                &models,
+                &lang,
+                initial_source_language,
+                &context_phrases,
+                session,
+                None,
+                &mut commands,
+                generation,
+                last,
+                1,
+                None,
+            ) {
+                SessionOutcome::Exit(exit) => exit,
+                SessionOutcome::Switch { .. } => WorkerExit::Stopped,
+            }
+        }
+        WorkerSetup::Auto(plan) => {
+            let _ = ready_tx.send(Ok(()));
+            let detected = match detect_auto_language(&weak, plan, &mut commands, generation) {
+                Ok(detected) => detected,
+                Err(exit) => {
+                    let _ = done_tx.send(exit);
+                    return;
+                }
+            };
+            if !generation_is_current(&weak, generation) {
+                let _ = done_tx.send(WorkerExit::Stopped);
+                return;
+            }
+            let AutoDetected {
+                candidate: mut current,
+                buffered,
+                content_generation,
+                detector,
+                candidates,
+            } = detected;
+            let mut replay = Some((buffered, content_generation));
+            let mut last_generation = content_generation;
+            let mut next_id = 1u64;
+            let mut auto = Some(AutoSession::new(
+                detector,
+                candidates,
+                current.model_language,
+            ));
+            let mut loaded_models: Option<(&'static str, Arc<dyn ScribeModels>)> = None;
+            loop {
+                if !generation_is_current(&weak, generation) {
+                    break WorkerExit::Stopped;
+                }
+                if loaded_models
+                    .as_ref()
+                    .is_none_or(|(pack_id, _)| *pack_id != current.pack_id)
+                {
+                    drop(loaded_models.take());
+                    match runtime.shared_models_sync(current.pack_id, &current.pack) {
+                        Ok(models) => loaded_models = Some((current.pack_id, models)),
+                        Err(_) => {
+                            let error_published =
+                                record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                            break WorkerExit::Failed { error_published };
+                        }
+                    }
+                }
+                let models = Arc::clone(&loaded_models.as_ref().expect("auto models loaded").1);
+                let lang = current.model_language.to_owned();
+                let source_language = current.source.raw_value().to_owned();
+                let session = match open_scribe_session(models.as_ref(), &lang, &context_phrases) {
+                    Ok(session) => session,
+                    Err(_) => {
+                        let error_published =
+                            record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                        break WorkerExit::Failed { error_published };
+                    }
+                };
+                let outcome = run_session_loop(
+                    &weak,
+                    &models,
+                    &lang,
+                    source_language,
+                    &context_phrases,
+                    session,
+                    replay.take(),
+                    &mut commands,
+                    generation,
+                    last_generation,
+                    next_id,
+                    auto.take(),
+                );
+                match outcome {
+                    SessionOutcome::Exit(exit) => break exit,
+                    SessionOutcome::Switch {
+                        candidate,
+                        buffered,
+                        content_generation,
+                        current_id,
+                        auto: next_auto,
+                    } => {
+                        current = *candidate;
+                        replay = Some((buffered, content_generation));
+                        last_generation = content_generation;
+                        next_id = current_id;
+                        auto = Some(*next_auto);
+                    }
+                }
+            }
         }
     };
-    let _ = ready_tx.send(Ok(()));
-    let mut current_id = 1u64;
-    let mut pending_draft: Option<String> = None;
-    let mut last_content_generation = current_content_generation(&weak).unwrap_or(0);
-    let exit = loop {
-        if !generation_is_current(&weak, generation) {
-            break WorkerExit::Stopped;
+    let _ = done_tx.send(exit);
+}
+
+fn detect_auto_language(
+    weak: &Weak<Inner>,
+    plan: AutoPlan,
+    commands: &mut tokio::sync::mpsc::Receiver<Command>,
+    generation: u64,
+) -> Result<AutoDetected, WorkerExit> {
+    let AutoPlan {
+        detector,
+        candidates,
+    } = plan;
+    let candidate_codes: Vec<&str> = candidates
+        .iter()
+        .map(|candidate| candidate.model_language)
+        .collect();
+    let mut buffer: Vec<f32> = Vec::new();
+    let mut buffer_generation: Option<u64> = None;
+    let mut attempts = 0usize;
+    let mut since_attempt = 0usize;
+    loop {
+        if !generation_is_current(weak, generation) {
+            return Err(WorkerExit::Stopped);
         }
         let Some(command) = commands.blocking_recv() else {
-            break WorkerExit::Stopped;
+            return Err(WorkerExit::Stopped);
         };
-        if !generation_is_current(&weak, generation) {
-            break WorkerExit::Stopped;
+        if !generation_is_current(weak, generation) {
+            return Err(WorkerExit::Stopped);
         }
         match command {
-            Command::Stop => break WorkerExit::Stopped,
+            Command::Stop => return Err(WorkerExit::Stopped),
             Command::Audio {
                 samples,
                 content_generation,
                 _pending,
+                _budget,
             } => {
-                let Some(current) = current_content_generation(&weak) else {
-                    break WorkerExit::Stopped;
+                let Some(current) = current_content_generation(weak) else {
+                    return Err(WorkerExit::Stopped);
+                };
+                if content_generation != current {
+                    continue;
+                }
+                if buffer_generation != Some(content_generation) {
+                    buffer_generation = Some(content_generation);
+                    buffer.clear();
+                    attempts = 0;
+                    since_attempt = 0;
+                }
+                buffer.extend_from_slice(&samples);
+                if buffer.len() > AUTO_DETECT_MAX_SAMPLES {
+                    let excess = buffer.len() - AUTO_DETECT_MAX_SAMPLES;
+                    buffer.drain(..excess);
+                }
+                since_attempt += samples.len();
+                let ready = if attempts == 0 {
+                    buffer.len() >= AUTO_DETECT_INITIAL_SAMPLES
+                } else {
+                    since_attempt >= AUTO_DETECT_RETRY_SAMPLES
+                };
+                if !ready {
+                    continue;
+                }
+                attempts += 1;
+                since_attempt = 0;
+                let Some((detected_language, _confidence)) =
+                    detector.detect(&buffer, &candidate_codes)
+                else {
+                    continue;
+                };
+                if !generation_is_current(weak, generation) {
+                    return Err(WorkerExit::Stopped);
+                }
+                let Some(candidate) = candidates
+                    .iter()
+                    .find(|candidate| {
+                        candidate
+                            .model_language
+                            .eq_ignore_ascii_case(&detected_language)
+                    })
+                    .cloned()
+                else {
+                    continue;
+                };
+                if buffer.len() > AUTO_DETECT_PUSH_SAMPLES {
+                    let drop = buffer.len() - AUTO_DETECT_PUSH_SAMPLES;
+                    buffer.drain(..drop);
+                }
+                return Ok(AutoDetected {
+                    candidate,
+                    buffered: std::mem::take(&mut buffer),
+                    content_generation,
+                    detector,
+                    candidates,
+                });
+            }
+            Command::Clear {
+                content_generation: _,
+                ack,
+            } => {
+                buffer.clear();
+                buffer_generation = None;
+                attempts = 0;
+                since_attempt = 0;
+                let _ = ack.send(());
+            }
+            Command::Finish {
+                content_generation: _,
+            } => match publish_event(
+                weak,
+                LiveTranslateServerEvent::SessionFinished,
+                None,
+                generation,
+            ) {
+                PublishOutcome::Sent => return Err(WorkerExit::Finished),
+                PublishOutcome::Stale => return Err(WorkerExit::Stopped),
+                PublishOutcome::Skipped | PublishOutcome::Failed => {
+                    let error_published = record_failure(weak, generation, RECOGNITION_UNAVAILABLE);
+                    return Err(WorkerExit::Failed { error_published });
+                }
+            },
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_session_loop<'m>(
+    weak: &Weak<Inner>,
+    models: &'m Arc<dyn ScribeModels>,
+    lang: &str,
+    source_language: String,
+    context_phrases: &[String],
+    mut session: Box<dyn ScribeSession + 'm>,
+    prebuffered: Option<(Vec<f32>, u64)>,
+    commands: &mut tokio::sync::mpsc::Receiver<Command>,
+    generation: u64,
+    last_content_generation: u64,
+    mut current_id: u64,
+    mut auto: Option<AutoSession>,
+) -> SessionOutcome {
+    let mut pending_draft: Option<String> = None;
+    let mut last_content_generation = last_content_generation;
+    if let Some((buffered, content_generation)) = prebuffered {
+        if !buffered.is_empty() && current_content_generation(weak) == Some(content_generation) {
+            let events = session.push(&buffered);
+            match publish_events(
+                weak,
+                &source_language,
+                &mut current_id,
+                &mut pending_draft,
+                events,
+                content_generation,
+                generation,
+            ) {
+                Ok(()) => {}
+                Err(PublishOutcome::Stale) => return SessionOutcome::Exit(WorkerExit::Stopped),
+                Err(_) => {
+                    let error_published = record_failure(weak, generation, RECOGNITION_UNAVAILABLE);
+                    return SessionOutcome::Exit(WorkerExit::Failed { error_published });
+                }
+            }
+        }
+    }
+    loop {
+        if !generation_is_current(weak, generation) {
+            break SessionOutcome::Exit(WorkerExit::Stopped);
+        }
+        let Some(command) = commands.blocking_recv() else {
+            break SessionOutcome::Exit(WorkerExit::Stopped);
+        };
+        if !generation_is_current(weak, generation) {
+            break SessionOutcome::Exit(WorkerExit::Stopped);
+        }
+        match command {
+            Command::Stop => break SessionOutcome::Exit(WorkerExit::Stopped),
+            Command::Audio {
+                samples,
+                content_generation,
+                _pending,
+                _budget,
+            } => {
+                let Some(current) = current_content_generation(weak) else {
+                    break SessionOutcome::Exit(WorkerExit::Stopped);
                 };
                 if content_generation != current {
                     continue;
@@ -910,14 +1630,10 @@ fn worker_main(worker: WorkerContext) {
                     pending_draft = None;
                     last_content_generation = content_generation;
                 }
-                let Some(active) = session.as_mut() else {
-                    let error_published =
-                        record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
-                    break WorkerExit::Failed { error_published };
-                };
-                let events = active.push(&samples);
+                let events = session.push(&samples);
+                let committed = events.iter().any(|event| matches!(event, Event::Commit(_)));
                 match publish_events(
-                    &weak,
+                    weak,
                     &source_language,
                     &mut current_id,
                     &mut pending_draft,
@@ -926,52 +1642,95 @@ fn worker_main(worker: WorkerContext) {
                     generation,
                 ) {
                     Ok(()) => {}
-                    Err(PublishOutcome::Stale) => break WorkerExit::Stopped,
+                    Err(PublishOutcome::Stale) => break SessionOutcome::Exit(WorkerExit::Stopped),
                     Err(_) => {
                         let error_published =
-                            record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
-                        break WorkerExit::Failed { error_published };
+                            record_failure(weak, generation, RECOGNITION_UNAVAILABLE);
+                        break SessionOutcome::Exit(WorkerExit::Failed { error_published });
                     }
+                }
+                let switch = match auto.as_mut() {
+                    Some(state) => {
+                        if committed {
+                            state.reset_audio();
+                            None
+                        } else {
+                            state.observe(&samples)
+                        }
+                    }
+                    None => None,
+                };
+                if let Some(candidate) = switch {
+                    let mut state = auto.take().expect("auto state");
+                    let buffered = tail_samples(&state.rolling, AUTO_DETECT_PUSH_SAMPLES);
+                    state.current_language = candidate.model_language.to_owned();
+                    state.reset_audio();
+                    state.cooldown_samples = AUTO_SWITCH_COOLDOWN_SAMPLES;
+                    for event in [
+                        LiveTranslateServerEvent::SubtitlePreviewCleared,
+                        LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+                            source_utterance_id: current_id,
+                        },
+                    ] {
+                        match publish_event(weak, event, Some(content_generation), generation) {
+                            PublishOutcome::Sent | PublishOutcome::Skipped => {}
+                            PublishOutcome::Stale => {
+                                return SessionOutcome::Exit(WorkerExit::Stopped)
+                            }
+                            PublishOutcome::Failed => {
+                                let error_published =
+                                    record_failure(weak, generation, RECOGNITION_UNAVAILABLE);
+                                return SessionOutcome::Exit(WorkerExit::Failed {
+                                    error_published,
+                                });
+                            }
+                        }
+                    }
+                    return SessionOutcome::Switch {
+                        candidate: Box::new(candidate),
+                        buffered,
+                        content_generation,
+                        current_id,
+                        auto: Box::new(state),
+                    };
                 }
             }
             Command::Clear {
                 content_generation,
                 ack,
             } => {
-                session = None;
-                match open_scribe_session(models.as_ref(), &lang, &context_phrases) {
+                let reopened = open_scribe_session(models.as_ref(), lang, context_phrases);
+                match reopened {
                     Ok(reopened) => {
-                        session = Some(reopened);
-                        current_id = 1;
+                        session = reopened;
                         pending_draft = None;
+                        if let Some(state) = auto.as_mut() {
+                            state.reset_audio();
+                            state.cooldown_samples = 0;
+                        }
                         last_content_generation =
-                            current_content_generation(&weak).unwrap_or(content_generation);
+                            current_content_generation(weak).unwrap_or(content_generation);
                         let _ = ack.send(());
                     }
                     Err(_) => {
                         let error_published =
-                            record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+                            record_failure(weak, generation, RECOGNITION_UNAVAILABLE);
                         let _ = ack.send(());
-                        break WorkerExit::Failed { error_published };
+                        break SessionOutcome::Exit(WorkerExit::Failed { error_published });
                     }
                 }
             }
             Command::Finish { content_generation } => {
-                let Some(current) = current_content_generation(&weak) else {
-                    break WorkerExit::Stopped;
+                let Some(current) = current_content_generation(weak) else {
+                    break SessionOutcome::Exit(WorkerExit::Stopped);
                 };
                 if content_generation != current || content_generation != last_content_generation {
                     pending_draft = None;
                 }
-                let Some(active) = session.as_mut() else {
-                    let error_published =
-                        record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
-                    break WorkerExit::Failed { error_published };
-                };
-                let events = active.finish();
+                let events = session.finish();
                 let finished = (|| -> Result<(), PublishOutcome> {
                     publish_events(
-                        &weak,
+                        weak,
                         &source_language,
                         &mut current_id,
                         &mut pending_draft,
@@ -983,7 +1742,7 @@ fn worker_main(worker: WorkerContext) {
                         if !text.is_empty() {
                             let utterance_id = current_id;
                             match publish_event(
-                                &weak,
+                                weak,
                                 LiveTranslateServerEvent::SourceUtteranceFinal {
                                     utterance_id,
                                     text,
@@ -1001,7 +1760,7 @@ fn worker_main(worker: WorkerContext) {
                     // Lifecycle events only depend on the session generation,
                     // so a concurrent content clear cannot drop SessionFinished.
                     match publish_event(
-                        &weak,
+                        weak,
                         LiveTranslateServerEvent::SessionFinished,
                         None,
                         generation,
@@ -1014,19 +1773,17 @@ fn worker_main(worker: WorkerContext) {
                     }
                 })();
                 match finished {
-                    Ok(()) => break WorkerExit::Finished,
-                    Err(PublishOutcome::Stale) => break WorkerExit::Stopped,
+                    Ok(()) => break SessionOutcome::Exit(WorkerExit::Finished),
+                    Err(PublishOutcome::Stale) => break SessionOutcome::Exit(WorkerExit::Stopped),
                     Err(_) => {
                         let error_published =
-                            record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
-                        break WorkerExit::Failed { error_published };
+                            record_failure(weak, generation, RECOGNITION_UNAVAILABLE);
+                        break SessionOutcome::Exit(WorkerExit::Failed { error_published });
                     }
                 }
             }
         }
-    };
-    drop(session);
-    let _ = done_tx.send(exit);
+    }
 }
 
 fn error_event(label: &str) -> LiveTranslateServerEvent {
@@ -1201,6 +1958,7 @@ mod tests {
         finish_gate: Option<Arc<TestGate>>,
         stats: Arc<FakeStats>,
         loaded: Mutex<Vec<Weak<FakeModels>>>,
+        auto_plan: Mutex<Option<AutoPlan>>,
     }
 
     impl FakeBackend {
@@ -1236,6 +1994,7 @@ mod tests {
                 finish_gate,
                 stats: Arc::new(FakeStats::default()),
                 loaded: Mutex::new(Vec::new()),
+                auto_plan: Mutex::new(None),
             })
         }
     }
@@ -1375,6 +2134,14 @@ mod tests {
             self.loaded.lock().unwrap().push(Arc::downgrade(&models));
             Ok(models)
         }
+
+        fn resolve_auto(&self) -> Result<AutoPlan, String> {
+            self.auto_plan
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or_else(|| "tinyasr_pack_not_installed".to_string())
+        }
     }
 
     fn fake_runtime(backend: &Arc<FakeBackend>) -> Arc<ScribeRuntime> {
@@ -1415,6 +2182,184 @@ mod tests {
             receiver,
             tokio::spawn(async move { client.connect().await }),
         )
+    }
+
+    struct FakeDetector {
+        language: Mutex<String>,
+        candidates_seen: Mutex<Vec<Vec<String>>>,
+    }
+
+    impl FakeDetector {
+        fn new(language: &str) -> Arc<Self> {
+            Arc::new(Self {
+                language: Mutex::new(language.to_string()),
+                candidates_seen: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn set_language(&self, language: &str) {
+            *self.language.lock().unwrap() = language.to_string();
+        }
+    }
+
+    impl LanguageDetector for FakeDetector {
+        fn detect(&self, _audio: &[f32], candidates: &[&str]) -> Option<(String, f32)> {
+            self.candidates_seen
+                .lock()
+                .unwrap()
+                .push(candidates.iter().map(|code| (*code).to_string()).collect());
+            Some((self.language.lock().unwrap().clone(), 0.9))
+        }
+    }
+
+    #[tokio::test]
+    async fn automatic_source_detects_an_installed_pack_language_and_reports_it() {
+        let backend = FakeBackend::new(&["zh-Hans"]);
+        let detector = FakeDetector::new("zh-Hans");
+        *backend.auto_plan.lock().unwrap() = Some(AutoPlan {
+            detector: detector.clone(),
+            candidates: vec![AutoCandidate {
+                source: SourceLanguage::Chinese,
+                model_language: "zh-Hans",
+                pack_id: "zh",
+                pack: dummy_pack(),
+            }],
+        });
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_and_phrases_for_test(
+            SourceLanguage::Automatic,
+            runtime,
+            vec!["Mimi".into()],
+        );
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+
+        client.send_audio(&pcm(0.5).repeat(32_000)).await.unwrap();
+        wait_until(|| backend.stats.opened_count.load(Ordering::SeqCst) >= 1).await;
+        wait_until(|| !backend.stats.phrase_calls.lock().unwrap().is_empty()).await;
+        assert_eq!(
+            detector.candidates_seen.lock().unwrap()[0],
+            vec!["zh-Hans".to_string()]
+        );
+        assert_eq!(
+            backend.stats.phrase_calls.lock().unwrap()[0].0,
+            vec!["Mimi".to_string()]
+        );
+
+        client.send_audio(&pcm(0.3)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: Some("zh".into()),
+            }
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn automatic_source_switches_language_live_on_new_speech() {
+        let backend = FakeBackend::new(&["zh-Hans", "en"]);
+        let detector = FakeDetector::new("zh-Hans");
+        *backend.auto_plan.lock().unwrap() = Some(AutoPlan {
+            detector: detector.clone(),
+            candidates: vec![
+                AutoCandidate {
+                    source: SourceLanguage::Chinese,
+                    model_language: "zh-Hans",
+                    pack_id: "multi",
+                    pack: dummy_pack(),
+                },
+                AutoCandidate {
+                    source: SourceLanguage::English,
+                    model_language: "en",
+                    pack_id: "multi",
+                    pack: dummy_pack(),
+                },
+            ],
+        });
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::Automatic, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+        client.send_audio(&pcm(0.5).repeat(32_000)).await.unwrap();
+        wait_until(|| backend.stats.opened_count.load(Ordering::SeqCst) >= 1).await;
+
+        client.send_audio(&pcm(0.1).repeat(640)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceDraft {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: Some("zh".into()),
+            }
+        );
+        client.send_audio(&pcm(0.3).repeat(640)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 1,
+                text: "hello world".into(),
+                language: Some("zh".into()),
+            }
+        );
+
+        detector.set_language("en");
+        client.send_audio(&pcm(0.5).repeat(19_200)).await.unwrap();
+        // The live detector runs off the worker; keep sending silent packets
+        // until one polls the switch result (avoids racing result publication).
+        for _ in 0..100 {
+            if backend.stats.opened_count.load(Ordering::SeqCst) >= 2 {
+                break;
+            }
+            client.send_audio(&pcm(0.5).repeat(640)).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        wait_until(|| backend.stats.opened_count.load(Ordering::SeqCst) >= 2).await;
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SubtitlePreviewCleared
+        );
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+                source_utterance_id: 2,
+            }
+        );
+        wait_until(|| backend.stats.opened_count.load(Ordering::SeqCst) >= 2).await;
+        assert_eq!(backend.stats.load_count.load(Ordering::SeqCst), 1);
+
+        client.send_audio(&pcm(0.3).repeat(640)).await.unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SourceUtteranceFinal {
+                utterance_id: 2,
+                text: "hello world".into(),
+                language: Some("en".into()),
+            }
+        );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn automatic_source_without_an_installed_pack_is_refused() {
+        let backend = FakeBackend::new(&["en"]);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::Automatic, runtime);
+        let error = client.connect().await.unwrap_err();
+        assert!(matches!(
+            error,
+            RecognitionClientError::TinyAsr(label) if label == "tinyasr_pack_not_installed"
+        ));
     }
 
     #[tokio::test]
@@ -2006,7 +2951,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn clear_content_reopens_session_and_resets_utterance_identity() {
+    async fn clear_content_reopens_session_and_keeps_utterance_identity_monotonic() {
         let backend = FakeBackend::new(&["en"]);
         let runtime = fake_runtime(&backend);
         let client = TinyAsrClient::with_runtime_and_phrases_for_test(
@@ -2052,7 +2997,7 @@ mod tests {
         assert_eq!(
             next_event(&mut receiver).await,
             LiveTranslateServerEvent::SourceUtteranceFinal {
-                utterance_id: 1,
+                utterance_id: 2,
                 text: "hello world".into(),
                 language,
             }
@@ -2154,7 +3099,7 @@ mod tests {
         assert_eq!(
             next_event(&mut receiver).await,
             LiveTranslateServerEvent::SourceUtteranceFinal {
-                utterance_id: 1,
+                utterance_id: 2,
                 text: "hello world".into(),
                 language,
             }
@@ -2163,7 +3108,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn send_audio_backpressures_at_the_bounded_queue_and_holds_pending_gate() {
+    async fn send_audio_backpressures_at_the_bounded_sample_budget_and_holds_pending_gate() {
         let push_gate = TestGate::closed();
         let backend = FakeBackend::gated(&["en"], false, Some(push_gate.clone()), None);
         let runtime = fake_runtime(&backend);
@@ -2177,16 +3122,26 @@ mod tests {
         let pending = PendingPcmGate::default();
         client.set_audio_pending_gate(pending.clone());
 
+        fn quiet_pcm(samples: usize) -> Vec<u8> {
+            pcm(0.5).repeat(samples)
+        }
+
         client.send_audio(&pcm(0.5)).await.unwrap();
         wait_until(|| backend.stats.push_entered.load(Ordering::SeqCst) >= 1).await;
-        for _ in 0..AUDIO_QUEUE_CAPACITY {
-            client.send_audio(&pcm(0.5)).await.unwrap();
+        // A sentence re-decode can stall the CPU worker; 40 ms packets must
+        // buffer for over a second instead of failing the session at 4 chunks.
+        let frame = quiet_pcm(640);
+        for _ in 0..49 {
+            client.send_audio(&frame).await.unwrap();
         }
-        assert_eq!(pending.pending_count(), AUDIO_QUEUE_CAPACITY + 1);
+        assert_eq!(pending.pending_count(), 50);
+        let remaining = MAX_BUFFERED_AUDIO_SAMPLES - 1 - 49 * 640;
+        client.send_audio(&quiet_pcm(remaining)).await.unwrap();
+        assert_eq!(pending.pending_count(), 51);
 
         let blocked_client = client.clone();
         let blocked = tokio::spawn(async move { blocked_client.send_audio(&pcm(0.5)).await });
-        wait_until(|| pending.pending_count() == AUDIO_QUEUE_CAPACITY + 2).await;
+        wait_until(|| pending.pending_count() == 52).await;
         assert!(!blocked.is_finished());
 
         push_gate.release();

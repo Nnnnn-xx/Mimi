@@ -22,6 +22,8 @@ commands.allow = [
   "installed_font_families",
   "get_apple_speech_support",
   "get_tinyasr_support",
+  "pick_tinyasr_model_directory",
+  "set_tinyasr_model_directory",
   "prepare_tinyasr_pack",
   "cancel_tinyasr_pack_download",
   "delete_tinyasr_pack",

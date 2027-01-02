@@ -99,12 +99,17 @@ fn tinyasr_support_snapshot_and_catalog_cross_the_android_exchange() {
     assert_eq!(support["available"], true);
     assert!(support["revision"].is_u64());
     let languages = support["languages"].as_array().unwrap();
-    assert_eq!(languages.len(), 84);
+    assert_eq!(languages.len(), 85);
     assert!(languages
         .iter()
         .all(|language| language["status"] == "not_installed"
             && language["installed"] == false
             && language["downloading"] == false));
+    assert!(languages
+        .iter()
+        .any(|language| language["sourceLanguage"] == "auto"
+            && language["packId"] == "tinylid"
+            && language["modelLanguage"] == "auto"));
     assert!(languages
         .iter()
         .any(|language| language["sourceLanguage"] == "en"
@@ -121,9 +126,10 @@ fn tinyasr_support_snapshot_and_catalog_cross_the_android_exchange() {
         .iter()
         .map(|code| code.as_str().unwrap())
         .collect();
-    assert_eq!(sources.len(), 84);
+    assert_eq!(sources.len(), 85);
     assert!(sources.contains(&"en") && sources.contains(&"zh_tw") && sources.contains(&"ar-EG"));
-    assert!(!sources.contains(&"auto") && !sources.contains(&"tl") && !sources.contains(&"wuu"));
+    assert!(sources.contains(&"auto"));
+    assert!(!sources.contains(&"tl") && !sources.contains(&"wuu"));
     assert_eq!(
         capabilities["targetLanguages"],
         serde_json::json!(["original"])
@@ -132,7 +138,7 @@ fn tinyasr_support_snapshot_and_catalog_cross_the_android_exchange() {
     let normalized: Value = serde_json::from_str(
         &exchange(r#"{"operation":"normalize","provider":"tinyAsr","route":"followService","source":"auto","target":"original"}"#).unwrap(),
     ).unwrap();
-    assert_eq!(normalized["sourceLanguage"], "zh");
+    assert_eq!(normalized["sourceLanguage"], "auto");
     assert_eq!(normalized["targetLanguage"], "original");
 }
 

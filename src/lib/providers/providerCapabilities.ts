@@ -436,13 +436,15 @@ export function capabilitiesForProfile(
     const capabilities = independentRecognitionCapabilities(profile);
     const route = textTranslationForProfile(profile);
     if (route === "deepL" || route === "deepLX") {
+      const translated = intersectTranslationSources(capabilities.sourceLanguages, route)
+        .filter(source => profile.provider !== "tinyAsr" || source !== "auto");
       return {
         ...capabilities,
         sourceLanguages: declaredCustomSources(
           profile,
           targetLanguage === "original"
             ? capabilities.sourceLanguages
-            : intersectTranslationSources(capabilities.sourceLanguages, route),
+            : translated,
         ),
         targetLanguages: textTranslationTargetLanguages(route, true),
       };
@@ -498,7 +500,7 @@ function capabilitiesForSettings(
     (profile.provider !== "alibabaCloud" || textTranslationForProfile(profile) !== "followService" || (native.qwenMtModel ?? "lite") === (profile.qwenMtModel ?? "lite")) &&
     Array.isArray(native.sourceLanguages) && (isOnDeviceProvider(profile.provider) || appleTranslation || native.sourceLanguages.length > 0) &&
     Array.isArray(native.targetLanguages) && native.targetLanguages.length > 0 &&
-    native.sourceLanguages.every((code) => SOURCE_CODES.has(code) && ((!isOnDeviceProvider(profile.provider) && (!appleTranslation || target === "original")) || code !== "auto")) &&
+    native.sourceLanguages.every((code) => SOURCE_CODES.has(code) && ((!isOnDeviceProvider(profile.provider) && (!appleTranslation || target === "original")) || code !== "auto" || profile.provider === "tinyAsr")) &&
     native.targetLanguages.every((code) => TARGET_CODES.has(code))
   ) {
     return {

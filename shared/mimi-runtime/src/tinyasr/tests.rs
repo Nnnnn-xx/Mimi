@@ -182,8 +182,8 @@ fn provider_capabilities_match_the_shared_catalog_contract() {
     use crate::core::services::provider::{ProviderKind, TextTranslation};
     let capabilities = ProviderKind::TinyAsr
         .capabilities_for_route(TextTranslation::FollowService, TargetLanguage::Original);
-    assert_eq!(capabilities.source_languages, source_languages());
-    assert!(!capabilities
+    assert_eq!(capabilities.source_languages, selectable_source_languages());
+    assert!(capabilities
         .source_languages
         .contains(&SourceLanguage::Automatic));
     assert_eq!(
@@ -219,7 +219,7 @@ fn mapping_matches_the_shared_language_catalog_contract() {
                 .unwrap()
         })
         .collect();
-    assert_eq!(source_languages(), contract_sources);
+    assert_eq!(selectable_source_languages(), contract_sources);
     let wire = tiny["wireByCode"].as_object().unwrap();
     let packs = tiny["packByCode"].as_object().unwrap();
     assert_eq!(wire.len(), SOURCE_MAPPINGS.len());
@@ -238,7 +238,16 @@ fn support_snapshot_starts_not_installed_and_revision_tracks_pack_state() {
     let initial = cache.snapshot();
     assert!(initial.available);
     assert_eq!(initial.revision, 0);
-    assert_eq!(initial.languages.len(), 84);
+    assert_eq!(initial.languages.len(), 85);
+    let automatic = initial
+        .languages
+        .iter()
+        .find(|language| language.source_language == SourceLanguage::Automatic)
+        .unwrap();
+    assert_eq!(automatic.pack_id, LID_PACK_ID);
+    assert_eq!(automatic.model_language, "auto");
+    assert_eq!(automatic.pack_size_bytes, LID_FILE.size + VAD_FILE.size);
+    assert!(!automatic.installed);
     for language in &initial.languages {
         assert_eq!(language.status, TinyAsrPackStatus::NotInstalled);
         assert!(!language.installed);
@@ -286,6 +295,15 @@ fn support_snapshot_starts_not_installed_and_revision_tracks_pack_state() {
     assert!(english.downloading);
     assert!(!cache.set_status("missing-pack", TinyAsrPackStatus::Installed));
     assert_eq!(cache.snapshot().revision, 2);
+    assert!(cache.set_status(LID_PACK_ID, TinyAsrPackStatus::Installed));
+    assert_eq!(cache.snapshot().revision, 3);
+    let detection = cache
+        .snapshot()
+        .languages
+        .into_iter()
+        .find(|language| language.source_language == SourceLanguage::Automatic)
+        .unwrap();
+    assert!(detection.installed);
 }
 
 #[test]
@@ -313,9 +331,12 @@ fn missing_pack_is_refused_explicitly_and_unmapped_languages_are_not_offered() {
     );
     assert_eq!(
         validate_source(SourceLanguage::Automatic, true),
-        Err("tinyasr_language_unsupported".into())
+        Err("tinyasr_pack_not_installed".into())
     );
     let idle = validate_source(SourceLanguage::English, false).unwrap();
     assert_eq!(idle.pack_id, "en-es-it-pt");
     assert_eq!(idle.status, TinyAsrPackStatus::NotInstalled);
+    let automatic = validate_source(SourceLanguage::Automatic, false).unwrap();
+    assert_eq!(automatic.pack_id, LID_PACK_ID);
+    assert_eq!(automatic.status, TinyAsrPackStatus::NotInstalled);
 }

@@ -3,7 +3,13 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
 import { I18N, setStoredUiLanguage } from "../../../../../lib/i18n";
-import { cancelTinyAsrPackDownload, deleteTinyAsrPack, prepareTinyAsrPack } from "../../../../../lib/ipc";
+import {
+  cancelTinyAsrPackDownload,
+  deleteTinyAsrPack,
+  pickTinyAsrModelDirectory,
+  prepareTinyAsrPack,
+  setTinyAsrModelDirectory,
+} from "../../../../../lib/ipc";
 import { useStore } from "../../../../../lib/store";
 import { SOURCE_LANGUAGE_DISPLAY_NAMES, type ServiceProfile, type SettingsSnapshot, type SourceLanguage, type TinyAsrSupport } from "../../../../../lib/types";
 import { TinyAsrSettings } from "./TinyAsrSettings";
@@ -12,9 +18,11 @@ import { SettingsToastRegion } from "../../../feedback/SettingsToast";
 vi.mock("../../../../../lib/ipc", async importOriginal => ({
   ...await importOriginal<typeof import("../../../../../lib/ipc")>(),
   getTinyAsrSupport: vi.fn(),
+  pickTinyAsrModelDirectory: vi.fn(),
   prepareTinyAsrPack: vi.fn(),
   cancelTinyAsrPackDownload: vi.fn(),
   deleteTinyAsrPack: vi.fn(),
+  setTinyAsrModelDirectory: vi.fn(),
   listenTinyAsrPack: vi.fn(() => Promise.resolve(() => {})),
 }));
 vi.mock("../../credentials/SpeechAndTextCredentialEditor", () => ({
@@ -36,7 +44,7 @@ let switchSource: Mock<typeof initial.switchSourceLanguage>;
 
 function settings(): SettingsSnapshot {
   return { ...initial.settings, profiles: [profile], activeProfileId: profile.id, sourceLanguage: "en", targetLanguage: "original",
-    languageCapabilities: { profileId: profile.id, provider: "tinyAsr", textTranslation: "followService", targetLanguage: "original", sourceLanguages: ["zh", "en", "en-GB"], targetLanguages: ["original"], tinyAsrSupportRevision: 1 } };
+    languageCapabilities: { profileId: profile.id, provider: "tinyAsr", textTranslation: "followService", targetLanguage: "original", sourceLanguages: ["auto", "zh", "en", "en-GB"], targetLanguages: ["original"], tinyAsrSupportRevision: 1 } };
 }
 
 beforeEach(() => {
@@ -53,6 +61,8 @@ beforeEach(() => {
   vi.mocked(prepareTinyAsrPack).mockReset();
   vi.mocked(cancelTinyAsrPackDownload).mockReset();
   vi.mocked(deleteTinyAsrPack).mockReset();
+  vi.mocked(pickTinyAsrModelDirectory).mockReset();
+  vi.mocked(setTinyAsrModelDirectory).mockReset();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {
@@ -77,6 +87,99 @@ function dialog(): HTMLElement | null {
 async function openManager() {
   await act(async () => buttonByText(I18N.settings.tinyAsrManageModels, host)!.click());
 }
+
+it("changes the TinyAsr model directory and restores the default", async () => {
+  const defaultDir = "C:/app-data/models/tinyasr";
+  const customDir = "D:/mimi-models";
+  const initialSupport: TinyAsrSupport = { ...support, modelDirectory: defaultDir, defaultModelDirectory: defaultDir };
+  const customSupport: TinyAsrSupport = { ...initialSupport, revision: 2, modelDirectory: customDir };
+  vi.mocked(pickTinyAsrModelDirectory).mockResolvedValue(customDir);
+  vi.mocked(setTinyAsrModelDirectory).mockResolvedValue(customSupport);
+  await render({ support: initialSupport });
+  expect(host.textContent).toContain(defaultDir);
+  expect(buttonByText(I18N.settings.tinyAsrUseDefaultModelDirectory, host)).toBeUndefined();
+  await act(async () => buttonByText(I18N.settings.tinyAsrChangeModelDirectory, host)!.click());
+  expect(pickTinyAsrModelDirectory).toHaveBeenCalledOnce();
+  expect(setTinyAsrModelDirectory).toHaveBeenCalledExactlyOnceWith(customDir, false);
+  expect(props.onPrepared).toHaveBeenCalledExactlyOnceWith(customSupport);
+
+  vi.mocked(setTinyAsrModelDirectory).mockResolvedValue(initialSupport);
+  await render({ support: customSupport });
+  expect(host.textContent).toContain(customDir);
+  await act(async () => buttonByText(I18N.settings.tinyAsrUseDefaultModelDirectory, host)!.click());
+  expect(setTinyAsrModelDirectory).toHaveBeenLastCalledWith(null, false);
+});
+
+it("asks before migrating installed packs and honors cancel, skip, and migrate choices", async () => {
+  const defaultDir = "C:/app-data/models/tinyasr";
+  const customDir = "D:/mimi-models";
+  const installedSupport: TinyAsrSupport = {
+    ...support,
+    modelDirectory: defaultDir,
+    defaultModelDirectory: defaultDir,
+    languages: support.languages.map(language => language.sourceLanguage === "en"
+      ? { ...language, status: "installed", installed: true } : language),
+  };
+  const customSupport: TinyAsrSupport = { ...installedSupport, revision: 2, modelDirectory: customDir };
+  vi.mocked(pickTinyAsrModelDirectory).mockResolvedValue(customDir);
+  vi.mocked(setTinyAsrModelDirectory).mockResolvedValueOnce(customSupport).mockResolvedValueOnce(installedSupport);
+  await render({ support: installedSupport });
+  await act(async () => buttonByText(I18N.settings.tinyAsrChangeModelDirectory, host)!.click());
+  expect(setTinyAsrModelDirectory).not.toHaveBeenCalled();
+  let prompt = dialog()!;
+  expect(prompt.textContent).toContain(I18N.settings.tinyAsrMigrateModelsQuestion);
+  expect(prompt.textContent).toContain(customDir);
+  await act(async () => buttonByText(I18N.settings.cancel, prompt)!.click());
+  expect(dialog()).toBeNull();
+  expect(setTinyAsrModelDirectory).not.toHaveBeenCalled();
+
+  await act(async () => buttonByText(I18N.settings.tinyAsrChangeModelDirectory, host)!.click());
+  prompt = dialog()!;
+  await act(async () => buttonByText(I18N.settings.tinyAsrDoNotMigrate, prompt)!.click());
+  expect(setTinyAsrModelDirectory).toHaveBeenNthCalledWith(1, customDir, false);
+  expect(props.onPrepared).toHaveBeenCalledWith(customSupport);
+
+  await render({ support: customSupport });
+  await act(async () => buttonByText(I18N.settings.tinyAsrUseDefaultModelDirectory, host)!.click());
+  prompt = dialog()!;
+  expect(prompt.textContent).toContain(defaultDir);
+  await act(async () => buttonByText(I18N.settings.tinyAsrMigrateModels, prompt)!.click());
+  expect(setTinyAsrModelDirectory).toHaveBeenNthCalledWith(2, null, true);
+});
+
+it("keeps the model directory when a pack action returns a snapshot without directory fields", async () => {
+  const defaultDir = "C:/app-data/models/tinyasr";
+  const withDirectory: TinyAsrSupport = { ...support, modelDirectory: defaultDir, defaultModelDirectory: defaultDir };
+  const directoryless: TinyAsrSupport = {
+    ...support,
+    revision: 2,
+    languages: support.languages.map(language => language.packId === "en-es-it-pt"
+      ? { ...language, status: "installed", installed: true } : language),
+  };
+  vi.mocked(prepareTinyAsrPack).mockResolvedValue(directoryless);
+  await render({ support: withDirectory });
+  await openManager();
+  const englishRow = dialog()!.querySelector<HTMLElement>('[data-pack-id="en-es-it-pt"]')!;
+  await act(async () => buttonByText(I18N.settings.tinyAsrDownload, englishRow)!.click());
+  expect(props.onPrepared).toHaveBeenCalledExactlyOnceWith({
+    ...directoryless,
+    modelDirectory: defaultDir,
+    defaultModelDirectory: defaultDir,
+  });
+});
+
+it("cancels a directory change and reports directory failures", async () => {
+  const initialSupport: TinyAsrSupport = { ...support, modelDirectory: "C:/app-data/models/tinyasr", defaultModelDirectory: "C:/app-data/models/tinyasr" };
+  vi.mocked(pickTinyAsrModelDirectory).mockResolvedValueOnce(null);
+  await render({ support: initialSupport });
+  await act(async () => buttonByText(I18N.settings.tinyAsrChangeModelDirectory, host)!.click());
+  expect(setTinyAsrModelDirectory).not.toHaveBeenCalled();
+
+  vi.mocked(pickTinyAsrModelDirectory).mockResolvedValueOnce("D:/mimi-models");
+  vi.mocked(setTinyAsrModelDirectory).mockRejectedValueOnce(new Error("tinyasr_model_directory_unwritable"));
+  await act(async () => buttonByText(I18N.settings.tinyAsrChangeModelDirectory, host)!.click());
+  expect(host.textContent).toContain(I18N.settings.tinyAsrModelDirectoryFailed);
+});
 
 it("shows the selected language's pack summary with a model management entry instead of inline actions", async () => {
   await render();
@@ -161,12 +264,93 @@ it("limits the source picker to mapped TinyAsr languages", async () => {
   expect(options.join(" ")).not.toContain("Auto");
 });
 
+it("offers automatic detection and opens the shared detection model in the manager", async () => {
+  const autoSupport: TinyAsrSupport = {
+    ...support,
+    languages: [
+      { sourceLanguage: "auto", packId: "tinylid", modelLanguage: "auto", packSizeBytes: 5_814_857, status: "not_installed", installed: false, downloading: false },
+      ...support.languages,
+    ],
+  };
+  await render({ support: autoSupport });
+  await choose("auto");
+  expect(switchSource).toHaveBeenCalledExactlyOnceWith("auto");
+  const row = dialog()!.querySelector<HTMLElement>('[data-pack-id="tinylid"]')!;
+  expect(row.textContent).toContain(SOURCE_LANGUAGE_DISPLAY_NAMES.auto);
+  expect(row.textContent).toContain(I18N.settings.tinyAsrPackNotInstalled);
+  expect(buttonByText(I18N.settings.tinyAsrDownload, row)).not.toBeUndefined();
+});
+
+it("filters TinyAsr source options through the profile translation route", async () => {
+  const deepLProfile: ServiceProfile = { ...profile, textTranslation: "deepL" };
+  const deepL: SettingsSnapshot = {
+    ...settings(),
+    profiles: [deepLProfile],
+    targetLanguage: "zh",
+    languageCapabilities: {
+      profileId: deepLProfile.id,
+      provider: "tinyAsr",
+      textTranslation: "deepL",
+      targetLanguage: "zh",
+      sourceLanguages: ["en"],
+      targetLanguages: ["zh"],
+      tinyAsrSupportRevision: 1,
+    },
+  };
+  const autoSupport: TinyAsrSupport = {
+    ...support,
+    languages: [
+      { sourceLanguage: "auto", packId: "tinylid", modelLanguage: "auto", packSizeBytes: 5_814_857, status: "not_installed", installed: false, downloading: false },
+      ...support.languages,
+    ],
+  };
+  await render({ profile: deepLProfile, settings: deepL, support: autoSupport });
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(option => option.textContent);
+  expect(options).toEqual([`${SOURCE_LANGUAGE_DISPLAY_NAMES.en} · ${I18N.settings.tinyAsrPackNotInstalled}`]);
+});
+
+it("filters source options by route capabilities for an inactive profile", async () => {
+  const deepLProfile: ServiceProfile = { ...profile, textTranslation: "deepL" };
+  const other: ServiceProfile = { id: "other", name: "Other", provider: "openAIRealtime", credentialState: "present" };
+  const autoSupport: TinyAsrSupport = {
+    ...support,
+    languages: [
+      { sourceLanguage: "auto", packId: "tinylid", modelLanguage: "auto", packSizeBytes: 100, status: "not_installed", installed: false, downloading: false },
+      ...support.languages,
+    ],
+  };
+  const inactiveSettings: SettingsSnapshot = {
+    ...settings(),
+    profiles: [deepLProfile, other],
+    activeProfileId: other.id,
+    targetLanguage: "ja",
+    languageCapabilities: undefined,
+  };
+  await render({ profile: deepLProfile, settings: inactiveSettings, support: autoSupport, sourceLanguage: "en" });
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(option => option.textContent ?? "");
+  expect(options.some(option => option.startsWith(SOURCE_LANGUAGE_DISPLAY_NAMES.auto))).toBe(false);
+  expect(options.some(option => option.startsWith(SOURCE_LANGUAGE_DISPLAY_NAMES.en))).toBe(true);
+});
+
 it("selects an inactive TinyAsr profile's source language through profile selection", async () => {
   const other: ServiceProfile = { id: "other", name: "Other", provider: "openAIRealtime", credentialState: "present" };
   await render({ settings: { ...props.settings, profiles: [profile, other], activeProfileId: other.id, languageCapabilities: undefined } });
   await choose("zh");
   expect(props.onSelectProfile).toHaveBeenCalledExactlyOnceWith(profile.id, "zh");
   expect(switchSource).not.toHaveBeenCalled();
+});
+
+it("keeps an inactive TinyAsr profile's pack manager available when the active source is unmapped", async () => {
+  const other: ServiceProfile = { id: "other", name: "Other", provider: "openAIRealtime", credentialState: "present" };
+  const preset: ServiceProfile = { ...profile, languagePreset: { sourceLanguage: "zh", targetLanguage: "original" } };
+  await render({ profile: preset, settings: { ...props.settings, profiles: [preset, other], activeProfileId: other.id, sourceLanguage: "auto", languageCapabilities: undefined } });
+  expect(host.textContent).not.toContain(I18N.settings.tinyAsrLanguageUnsupported);
+  expect(host.querySelector(".tinyasr-resource-status")!.getAttribute("data-pack-id")).toBe("zh");
+  expect(buttonByText(I18N.settings.tinyAsrManageModels, host)).not.toBeUndefined();
+  await openManager();
+  expect(dialog()).not.toBeNull();
 });
 
 it("downloads, cancels and deletes a pack from the model manager", async () => {
@@ -239,6 +423,29 @@ it("shows download and delete errors from model manager actions", async () => {
   expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrDeleteFailed);
 });
 
+it("refuses a second download while one is active and clears the busy notice when it finishes", async () => {
+  const downloading: TinyAsrSupport = {
+    ...support,
+    revision: 2,
+    languages: support.languages.map(language => language.packId === "en-es-it-pt"
+      ? { ...language, status: "downloading", downloading: true, downloadedBytes: 500, totalBytes: 1000 }
+      : language),
+  };
+  const done: TinyAsrSupport = { ...support, revision: 3 };
+  const onRetry = vi.fn().mockResolvedValue(undefined);
+  const onBusyChange = vi.fn();
+  await render({ support: downloading, onRetry, onBusyChange });
+  await openManager();
+  const chineseRow = dialog()!.querySelector<HTMLElement>('[data-pack-id="zh"]')!;
+  await act(async () => buttonByText(I18N.settings.tinyAsrDownload, chineseRow)!.click());
+  expect(prepareTinyAsrPack).not.toHaveBeenCalled();
+  expect(onBusyChange).not.toHaveBeenCalled();
+  expect(onRetry).not.toHaveBeenCalled();
+  expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrDownloadBusy);
+  await render({ support: done, onRetry, onBusyChange });
+  expect(dialog()!.textContent).not.toContain(I18N.settings.tinyAsrDownloadBusy);
+});
+
 it("reverts a failed language switch to the active language", async () => {
   switchSource.mockRejectedValueOnce(new Error("language_switch_failed"));
   await render();
@@ -258,7 +465,7 @@ it("shows a failed language switch error even when the active language has no ma
   expect(host.textContent).toContain(I18N.settings.tinyAsrLanguageUnsupported);
 });
 
-it("keeps a pack action error visible after the manager closes until a new action", async () => {
+it("keeps a pack action error inside the manager instead of the main panel", async () => {
   let rejectAction: (cause: unknown) => void = () => {};
   vi.mocked(prepareTinyAsrPack).mockReturnValueOnce(new Promise<TinyAsrSupport>((_resolve, reject) => { rejectAction = reject; }));
   await render();
@@ -268,7 +475,7 @@ it("keeps a pack action error visible after the manager closes until a new actio
   await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(dialog()).toBeNull();
   await act(async () => { rejectAction(new Error("tinyasr_pack_checksum_mismatch")); await Promise.resolve(); });
-  expect(host.textContent).toContain(I18N.settings.tinyAsrChecksumFailed);
+  expect(host.textContent).not.toContain(I18N.settings.tinyAsrChecksumFailed);
   await openManager();
   expect(dialog()!.textContent).toContain(I18N.settings.tinyAsrChecksumFailed);
 });
@@ -312,6 +519,7 @@ it("renders the speech connection check for the mapped language", async () => {
     <div data-testid="connection-check" data-draft={draft === null ? "null" : draft === undefined ? "saved" : "draft"} data-source={source} />);
   await render({ connectionCheck });
   const check = host.querySelector('[data-testid="connection-check"]')!;
+  expect(check.closest(".tinyasr-pack-summary__actions")).not.toBeNull();
   expect(check.getAttribute("data-source")).toBe("en");
   expect(check.getAttribute("data-draft")).toBe("null");
   const installed: TinyAsrSupport = {

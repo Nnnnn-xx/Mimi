@@ -1,6 +1,7 @@
 //! Session and selected-audio-input IPC. Lifecycle policy stays with SessionManager.
 
 use super::app::app_is_ui_test;
+use super::settings::SettingsSnapshotPayload;
 use super::AppState;
 use crate::core::audio::audio_input::AudioInput;
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
@@ -66,11 +67,13 @@ pub async fn session_switch_system_audio_target(
 pub async fn session_switch_source_language(
     state: State<'_, AppState>,
     language: SourceLanguage,
-) -> Result<(), String> {
+) -> Result<SettingsSnapshotPayload, String> {
     // The session manager broadcasts settings-changed immediately after the
     // preference write, so no window keeps a stale selection while the
-    // reconnect (which this awaits) is still in flight.
-    state.session.switch_source_language(language).await
+    // reconnect (which this awaits) is still in flight. Return the persisted
+    // snapshot as well so the invoking window does not depend on event order.
+    state.session.switch_source_language(language).await?;
+    SettingsSnapshotPayload::try_from_store(&state.settings)
 }
 
 #[tauri::command]

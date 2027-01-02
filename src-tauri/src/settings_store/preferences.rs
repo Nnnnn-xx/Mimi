@@ -96,6 +96,8 @@ pub struct Preferences {
     /// macOS Dock/Cmd-Tab presence. Missing preferences show Mimi in the Dock.
     pub show_in_dock: bool,
     pub network_proxy: ProxyConfig,
+    /// Optional absolute directory for TinyAsr Language Packs; `None` uses the default app-data directory.
+    pub tiny_asr_model_dir: Option<String>,
 }
 
 impl Default for Preferences {
@@ -132,6 +134,7 @@ impl Default for Preferences {
             system_audio_target: Default::default(),
             show_in_dock: true,
             network_proxy: ProxyConfig::default(),
+            tiny_asr_model_dir: None,
         }
     }
 }
@@ -200,7 +203,16 @@ pub(super) fn profile_selection_preferences(
     }
     normalize_preferences_value(&mut prefs, profile);
     if let Some(source) = source_language {
-        if source == SourceLanguage::Automatic {
+        if source == SourceLanguage::Automatic
+            && profile.provider != crate::core::services::provider::ProviderKind::TinyAsr
+        {
+            return Err(profile.provider.language_unsupported_label().into());
+        }
+        let provider_sources = profile
+            .provider
+            .capabilities_for_route(TextTranslation::FollowService, TargetLanguage::Original)
+            .source_languages;
+        if !provider_sources.contains(&source) {
             return Err(profile.provider.language_unsupported_label().into());
         }
         if !profile

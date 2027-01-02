@@ -3568,11 +3568,13 @@
 .apple-speech-tutorial li + li { margin-top: 4px; }
 /* Keep the language, its resource state and its action in one flow. */
 .apple-speech-settings > .service-stage > .settings-row,
+.tinyasr-settings > .service-stage > .settings-row,
 .apple-translation-language-controls .settings-row {
   grid-template-columns: 160px minmax(0, 1fr);
   column-gap: 12px;
 }
 .apple-speech-settings > .service-stage > .settings-row .mimi-select,
+.tinyasr-settings > .service-stage > .settings-row .mimi-select,
 .apple-translation-language-controls .mimi-select { width: 100%; }
 .apple-translation-language-controls { display: grid; min-width: 0; gap: 16px; }
 .apple-speech-resource-note {
@@ -3583,16 +3585,20 @@
 }
 @media (max-width: 680px) {
   .apple-speech-settings > .service-stage > .settings-row,
+  .tinyasr-settings > .service-stage > .settings-row,
   .apple-translation-language-controls .settings-row { grid-template-columns: minmax(0, 1fr); }
 }
 .apple-translation-settings { display: grid; min-width: 0; gap: 12px; }
 .apple-translation-settings .settings-feedback { margin: 0; font-size: 14px; }
-.apple-speech-connection-check:empty { display: none; }
-.apple-speech-connection-check .connection-check {
+.apple-speech-connection-check:empty,
+.tinyasr-connection-check:empty { display: none; }
+.apple-speech-connection-check .connection-check,
+.tinyasr-connection-check .connection-check {
   align-items: flex-start;
   flex-wrap: wrap;
 }
-.apple-speech-connection-check .settings-feedback {
+.apple-speech-connection-check .settings-feedback,
+.tinyasr-connection-check .settings-feedback {
   flex: 1 1 240px;
   text-align: start;
 }

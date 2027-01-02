@@ -13,13 +13,14 @@ import { SettingsConfirmation } from "../../controls/SettingsConfirmation";
 import { SettingsHelp } from "../../feedback/SettingsHelp";
 import { InlineFeedback } from "../../controls/SettingsPrimitives";
 import type { useAppleSpeechSupport } from "../providers/apple/useAppleSpeechSupport";
+import type { TinyAsrSupportState } from "../providers/tinyasr/useTinyAsrSupport";
 import {
   openRouterModeLabel,
   OPENROUTER_MODE_PROVIDERS,
   providerDescription,
 } from "./serviceProfilePresentation";
 
-function groupHeading(id: ServiceProviderGroupId, initialSetup: boolean): { label: string; help?: string } {
+function groupHeading(id: ServiceProviderGroupId, initialSetup: boolean, appleAvailable: boolean): { label: string; help?: string } {
   switch (id) {
     case "cloud":
       return {
@@ -29,7 +30,7 @@ function groupHeading(id: ServiceProviderGroupId, initialSetup: boolean): { labe
     case "local":
       return {
         label: I18N.provider.providerGroupLocal,
-        help: initialSetup && diagnosticPlatform() === "macos" ? I18N.settings.quickStartAppleBody : undefined,
+        help: initialSetup && appleAvailable && diagnosticPlatform() === "macos" ? I18N.settings.quickStartAppleBody : undefined,
       };
     case "moreCloud":
       return {
@@ -56,6 +57,7 @@ export function ProviderPicker(
   {
     initialSetup,
     apple,
+    tinyAsr,
     disabled,
     cancelDisabled,
     requiresStop,
@@ -65,6 +67,7 @@ export function ProviderPicker(
   }: {
     initialSetup: boolean;
     apple: ReturnType<typeof useAppleSpeechSupport>;
+    tinyAsr: TinyAsrSupportState;
     disabled: boolean;
     cancelDisabled: boolean;
     requiresStop: boolean;
@@ -103,9 +106,16 @@ export function ProviderPicker(
           disabled={disabled || apple.loading}
           onClick={() => void apple.refresh()}
         >{I18N.settings.retryLoadingSettings}</button></InlineFeedback>}
+      {tinyAsr.failed
+        && <InlineFeedback tone="error">{I18N.settings.tinyAsrLoadFailed} <button
+          type="button"
+          className="settings-link"
+          disabled={disabled || tinyAsr.loading}
+          onClick={() => void tinyAsr.refresh()}
+        >{I18N.settings.retryLoadingSettings}</button></InlineFeedback>}
       <div className="provider-picker__groups">
         {groups.map((group) => {
-          const { label, help } = groupHeading(group.id, initialSetup);
+          const { label, help } = groupHeading(group.id, initialSetup, Boolean(apple.support?.available));
           const headingId = `provider-group-${group.id}`;
           return (
             <section className="provider-picker__group" key={group.id} data-provider-group={group.id} aria-labelledby={headingId}>

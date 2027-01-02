@@ -366,7 +366,7 @@ impl SettingsStore {
         }
         if profile.provider.is_on_device() {
             let tiny_asr = profile.provider == ProviderKind::TinyAsr;
-            if source_language == Some(SourceLanguage::Automatic) {
+            if source_language == Some(SourceLanguage::Automatic) && !tiny_asr {
                 return Err(profile.provider.language_unsupported_label().into());
             }
             let prefs = self.preferences();

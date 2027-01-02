@@ -2,8 +2,8 @@
 //! live Pack Status. One download at a time globally; never resumes.
 
 use super::{
-    mapping, PackRuntime, SourceLanguage, SupportCache, TinyAsrPackStatus, TinyAsrSupport, PACKS,
-    PINNED_REVISION,
+    mapping, PackRuntime, SourceLanguage, SupportCache, TinyAsrPackStatus, TinyAsrSupport,
+    LID_FILE, LID_PACK_ID, PACKS, PINNED_REVISION, VAD_FILE,
 };
 use crate::clients::transport::provider_network::ProviderNetwork;
 use flate2::read::GzDecoder;
@@ -50,6 +50,15 @@ impl CatalogPack {
         self.recognizer.size + self.vad.size
     }
 
+    fn lid() -> Self {
+        Self {
+            id: LID_PACK_ID.to_owned(),
+            languages: vec!["auto".to_owned()],
+            recognizer: CatalogFile::from(LID_FILE),
+            vad: CatalogFile::from(VAD_FILE),
+        }
+    }
+
     fn from_catalog(pack: &super::TinyAsrPack) -> Self {
         Self {
             id: pack.id.to_string(),
@@ -58,16 +67,18 @@ impl CatalogPack {
                 .iter()
                 .map(|language| (*language).to_string())
                 .collect(),
-            recognizer: CatalogFile {
-                name: pack.recognizer.name.to_string(),
-                size: pack.recognizer.size,
-                sha256: pack.recognizer.sha256.to_string(),
-            },
-            vad: CatalogFile {
-                name: pack.vad.name.to_string(),
-                size: pack.vad.size,
-                sha256: pack.vad.sha256.to_string(),
-            },
+            recognizer: CatalogFile::from(pack.recognizer),
+            vad: CatalogFile::from(pack.vad),
+        }
+    }
+}
+
+impl From<super::TinyAsrFile> for CatalogFile {
+    fn from(file: super::TinyAsrFile) -> Self {
+        Self {
+            name: file.name.to_owned(),
+            size: file.size,
+            sha256: file.sha256.to_owned(),
         }
     }
 }
@@ -125,6 +136,7 @@ struct ActiveDownload {
 struct ManagerState {
     cache: SupportCache,
     active: Option<ActiveDownload>,
+    accepting_downloads: bool,
     next_id: u64,
 }
 
@@ -185,7 +197,10 @@ impl PackManager {
         Self::with_catalog(storage_root, catalog)
     }
 
-    pub fn with_catalog(storage_root: impl Into<PathBuf>, catalog: Vec<CatalogPack>) -> Self {
+    pub fn with_catalog(storage_root: impl Into<PathBuf>, mut catalog: Vec<CatalogPack>) -> Self {
+        if !catalog.iter().any(|pack| pack.id == LID_PACK_ID) {
+            catalog.push(CatalogPack::lid());
+        }
         let manager = Self {
             storage_root: storage_root.into(),
             catalog,
@@ -198,6 +213,7 @@ impl PackManager {
             state: Mutex::new(ManagerState {
                 cache: SupportCache::default(),
                 active: None,
+                accepting_downloads: true,
                 next_id: 1,
             }),
             listener: Mutex::new(None),
@@ -311,13 +327,44 @@ impl PackManager {
         self.cached_with_revision().0
     }
 
+    pub fn has_active_download(&self) -> bool {
+        self.state.lock().unwrap().active.is_some()
+    }
+
+    pub fn retire_for_reconfigure(&self) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap();
+        if state.active.is_some() {
+            return Err(String::from("tinyasr_pack_download_busy"));
+        }
+        state.accepting_downloads = false;
+        Ok(())
+    }
+
+    fn lid_pack_size(&self) -> u64 {
+        self.pack(LID_PACK_ID)
+            .map(CatalogPack::size_bytes)
+            .unwrap_or(super::LID_PACK_SIZE)
+    }
+
+    pub fn ensure_revision_floor(&self, revision: u64) {
+        let mut state = self.state.lock().unwrap();
+        if state.cache.revision < revision {
+            state.cache.revision = revision;
+        }
+    }
+
     pub fn cached_with_revision(&self) -> (TinyAsrSupport, u64) {
         let mut events = Vec::new();
         let (support, revision) = {
             let mut state = self.state.lock().unwrap();
+            if !state.accepting_downloads {
+                let support = state.cache.snapshot_with_lid_size(self.lid_pack_size());
+                let revision = support.revision;
+                return (support, revision);
+            }
             let mut cache = std::mem::take(&mut state.cache);
             self.sync_installed(&mut cache, &mut events);
-            let support = cache.snapshot();
+            let support = cache.snapshot_with_lid_size(self.lid_pack_size());
             let revision = support.revision;
             state.cache = cache;
             (support, revision)
@@ -330,6 +377,9 @@ impl PackManager {
 
     pub fn record_status(&self, pack_id: &str, status: TinyAsrPackStatus) -> bool {
         let mut state = self.state.lock().unwrap();
+        if !state.accepting_downloads {
+            return false;
+        }
         let changed = state.cache.set_status(pack_id, status);
         let event = changed.then(|| self.event_for(&state.cache, pack_id));
         drop(state);
@@ -360,17 +410,28 @@ impl PackManager {
         source: SourceLanguage,
         network: ProviderNetwork,
     ) -> Result<TinyAsrSupport, String> {
-        let mapping = mapping(source).ok_or_else(|| "tinyasr_language_unsupported".to_string())?;
-        let pack = self
-            .pack(mapping.pack_id)
-            .cloned()
-            .ok_or_else(|| "tinyasr_language_unsupported".to_string())?;
+        let pack = match source {
+            SourceLanguage::Automatic => self
+                .pack(LID_PACK_ID)
+                .cloned()
+                .ok_or_else(|| "tinyasr_language_unsupported".to_string())?,
+            _ => {
+                let mapping =
+                    mapping(source).ok_or_else(|| "tinyasr_language_unsupported".to_string())?;
+                self.pack(mapping.pack_id)
+                    .cloned()
+                    .ok_or_else(|| "tinyasr_language_unsupported".to_string())?
+            }
+        };
 
         let _ = self.cached_with_revision();
         {
             let state = self.state.lock().unwrap();
+            if !state.accepting_downloads {
+                return Err(String::from("tinyasr_pack_storage_unavailable"));
+            }
             if state.cache.runtime(&pack.id).status == TinyAsrPackStatus::Installed {
-                return Ok(state.cache.snapshot());
+                return Ok(state.cache.snapshot_with_lid_size(self.lid_pack_size()));
             }
             if let Some(active) = &state.active {
                 return Err(if active.pack_id == pack.id {
@@ -385,6 +446,9 @@ impl PackManager {
         let (ready_tx, ready_rx) = oneshot::channel::<()>();
         let (support, event) = {
             let mut state = self.state.lock().unwrap();
+            if !state.accepting_downloads {
+                return Err(String::from("tinyasr_pack_storage_unavailable"));
+            }
             if let Some(active) = &state.active {
                 return Err(if active.pack_id == pack.id {
                     "tinyasr_pack_downloading".into()
@@ -414,11 +478,11 @@ impl PackManager {
                 handle: Some(handle),
             });
             let event = self.event_for(&state.cache, &pack.id);
-            let support = state.cache.snapshot();
+            let support = state.cache.snapshot_with_lid_size(self.lid_pack_size());
             (support, event)
         };
-        let _ = ready_tx.send(());
         self.notify(event);
+        let _ = ready_tx.send(());
         Ok(support)
     }
 
@@ -467,6 +531,9 @@ impl PackManager {
         let mut events = Vec::new();
         let support = {
             let mut state = self.state.lock().unwrap();
+            if !state.accepting_downloads {
+                return Err(String::from("tinyasr_pack_storage_unavailable"));
+            }
             if state
                 .active
                 .as_ref()
@@ -481,7 +548,7 @@ impl PackManager {
             if state.cache.set_runtime(&pack.id, PackRuntime::default()) {
                 events.push(self.event_for(&state.cache, &pack.id));
             }
-            state.cache.snapshot()
+            state.cache.snapshot_with_lid_size(self.lid_pack_size())
         };
         for event in events {
             self.notify(event);
@@ -594,7 +661,7 @@ impl PackManager {
         let mut fallback_host: Option<String> = None;
         let mut last_host: Option<String> = None;
 
-        let recognizer_installed = format!("{}.tzf", pack.id);
+        let recognizer_installed = installed_recognizer_name(&pack.id);
         let files = [
             (&pack.recognizer, recognizer_installed.as_str()),
             (&pack.vad, VAD_INSTALLED_NAME),
@@ -857,7 +924,18 @@ fn decompress_file(gz_path: &Path, dest: &Path) -> Result<DecompressedFile, Down
     })
 }
 
+fn installed_recognizer_name(pack_id: &str) -> String {
+    if pack_id == LID_PACK_ID {
+        "tinylid.bin".to_string()
+    } else {
+        format!("{}.tzf", pack_id)
+    }
+}
+
 fn global_pack_key(pack_id: &str) -> Option<&'static str> {
+    if pack_id == LID_PACK_ID {
+        return Some(LID_PACK_ID);
+    }
     PACKS
         .iter()
         .find(|pack| pack.id == pack_id)
@@ -875,7 +953,7 @@ fn verify_installed(root: &Path, pack: &CatalogPack) -> Option<PackMetadata> {
     {
         return None;
     }
-    if metadata.recognizer.name != format!("{}.tzf", pack.id)
+    if metadata.recognizer.name != installed_recognizer_name(&pack.id)
         || metadata.vad.name != VAD_INSTALLED_NAME
     {
         return None;

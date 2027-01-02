@@ -15,6 +15,8 @@ pub use packs::{
 pub const UPSTREAM_REPO: &str = "TelegramMessenger/TinyASR";
 /// Fixed Hugging Face revision the Language Pack catalog is pinned to.
 pub const PINNED_REVISION: &str = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
+/// Shared language-identification model used by Automatic source recognition.
+pub const LID_PACK_ID: &str = "tinylid";
 /// TinyAsr consumes mono 16 kHz f32 audio.
 pub const SAMPLE_RATE: u32 = tinyasr::SAMPLE_RATE;
 
@@ -59,6 +61,13 @@ pub const VAD_FILE: TinyAsrFile = TinyAsrFile {
     size: 1936861,
     sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
 };
+
+pub const LID_FILE: TinyAsrFile = TinyAsrFile {
+    name: "tinylid.bin.gz",
+    size: 3877996,
+    sha256: "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876",
+};
+const LID_PACK_SIZE: u64 = LID_FILE.size + VAD_FILE.size;
 
 pub const PACKS: &[TinyAsrPack] = &[
     TinyAsrPack {
@@ -572,6 +581,13 @@ pub fn source_languages() -> Vec<SourceLanguage> {
         .collect()
 }
 
+/// Source Languages selectable for TinyAsr, including Automatic detection.
+pub fn selectable_source_languages() -> Vec<SourceLanguage> {
+    let mut languages = vec![SourceLanguage::Automatic];
+    languages.extend(source_languages());
+    languages
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TinyAsrPackStatus {
@@ -605,6 +621,10 @@ pub struct TinyAsrSupport {
     pub available: bool,
     pub revision: u64,
     pub languages: Vec<TinyAsrLanguage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_directory: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_model_directory: Option<String>,
 }
 
 impl Default for TinyAsrSupport {
@@ -613,6 +633,8 @@ impl Default for TinyAsrSupport {
             available: true,
             revision: 0,
             languages: Vec::new(),
+            model_directory: None,
+            default_model_directory: None,
         }
     }
 }
@@ -656,37 +678,66 @@ struct SupportCache {
 
 impl SupportCache {
     fn snapshot(&self) -> TinyAsrSupport {
-        let languages = SOURCE_MAPPINGS
-            .iter()
-            .map(|(source, pack_id, model_language)| {
-                let pack = pack(pack_id).expect("catalog mapping must reference a catalog pack");
-                let runtime = self.runtimes.get(pack_id).cloned().unwrap_or_default();
-                let status = runtime.status;
-                TinyAsrLanguage {
-                    source_language: *source,
-                    pack_id: (*pack_id).to_string(),
-                    model_language: (*model_language).to_string(),
-                    pack_size_bytes: pack.size_bytes(),
-                    status,
-                    installed: status == TinyAsrPackStatus::Installed,
-                    downloading: status == TinyAsrPackStatus::Downloading,
-                    downloaded_bytes: runtime.downloaded_bytes,
-                    total_bytes: if runtime.total_bytes == 0
-                        && status == TinyAsrPackStatus::Downloading
-                    {
-                        pack.size_bytes()
-                    } else {
-                        runtime.total_bytes
-                    },
-                    host: runtime.host,
-                    error: runtime.error,
-                }
-            })
-            .collect();
+        self.snapshot_with_lid_size(LID_PACK_SIZE)
+    }
+
+    pub(super) fn snapshot_with_lid_size(&self, lid_size: u64) -> TinyAsrSupport {
+        let mut languages = Vec::with_capacity(SOURCE_MAPPINGS.len() + 1);
+        let detection = self.runtimes.get(LID_PACK_ID).cloned().unwrap_or_default();
+        languages.push(TinyAsrLanguage {
+            source_language: SourceLanguage::Automatic,
+            pack_id: LID_PACK_ID.to_owned(),
+            model_language: "auto".to_owned(),
+            pack_size_bytes: lid_size,
+            status: detection.status,
+            installed: detection.status == TinyAsrPackStatus::Installed,
+            downloading: detection.status == TinyAsrPackStatus::Downloading,
+            downloaded_bytes: detection.downloaded_bytes,
+            total_bytes: if detection.total_bytes == 0
+                && detection.status == TinyAsrPackStatus::Downloading
+            {
+                lid_size
+            } else {
+                detection.total_bytes
+            },
+            host: detection.host,
+            error: detection.error,
+        });
+        languages.extend(
+            SOURCE_MAPPINGS
+                .iter()
+                .map(|(source, pack_id, model_language)| {
+                    let pack =
+                        pack(pack_id).expect("catalog mapping must reference a catalog pack");
+                    let runtime = self.runtimes.get(pack_id).cloned().unwrap_or_default();
+                    let status = runtime.status;
+                    TinyAsrLanguage {
+                        source_language: *source,
+                        pack_id: (*pack_id).to_string(),
+                        model_language: (*model_language).to_string(),
+                        pack_size_bytes: pack.size_bytes(),
+                        status,
+                        installed: status == TinyAsrPackStatus::Installed,
+                        downloading: status == TinyAsrPackStatus::Downloading,
+                        downloaded_bytes: runtime.downloaded_bytes,
+                        total_bytes: if runtime.total_bytes == 0
+                            && status == TinyAsrPackStatus::Downloading
+                        {
+                            pack.size_bytes()
+                        } else {
+                            runtime.total_bytes
+                        },
+                        host: runtime.host,
+                        error: runtime.error,
+                    }
+                }),
+        );
         TinyAsrSupport {
             available: true,
             revision: self.revision,
             languages,
+            model_directory: None,
+            default_model_directory: None,
         }
     }
 
@@ -695,23 +746,21 @@ impl SupportCache {
     }
 
     fn set_runtime(&mut self, pack_id: &str, runtime: PackRuntime) -> bool {
-        if pack(pack_id).is_none() {
-            return false;
-        }
-        let previous = self.runtimes.get(pack_id).cloned().unwrap_or_default();
+        let key = if pack_id == LID_PACK_ID {
+            LID_PACK_ID
+        } else {
+            let Some(pack) = pack(pack_id) else {
+                return false;
+            };
+            pack.id
+        };
+        let previous = self.runtimes.get(key).cloned().unwrap_or_default();
         let changed = previous != runtime;
         if !changed {
             return false;
         }
         let status_changed = previous.status != runtime.status;
-        self.runtimes.insert(
-            PACKS
-                .iter()
-                .find(|pack| pack.id == pack_id)
-                .expect("checked above")
-                .id,
-            runtime,
-        );
+        self.runtimes.insert(key, runtime);
         if status_changed {
             self.revision = self.revision.wrapping_add(1);
         }
@@ -744,26 +793,61 @@ pub fn initialize_packs(storage_root: PathBuf) -> Result<(), String> {
     let _guard = PACKS_INIT
         .lock()
         .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?;
-    if PACKS_MANAGER.get().is_some() {
+    let slot = PACKS_MANAGER.get_or_init(|| std::sync::RwLock::new(None));
+    if slot
+        .read()
+        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?
+        .is_some()
+    {
         return Ok(());
     }
     let manager = PackManager::new(storage_root);
-    PACKS_MANAGER
-        .set(std::sync::Arc::new(manager))
-        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?;
+    *slot
+        .write()
+        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())? =
+        Some(std::sync::Arc::new(manager));
     Ok(())
 }
 
-pub fn packs_manager() -> Option<&'static std::sync::Arc<PackManager>> {
-    PACKS_MANAGER.get()
+/// Replace the global Pack Manager with one rooted at `storage_root`.
+/// Refuses while a download is active; keeps support revisions monotonic.
+pub fn reconfigure_packs(storage_root: PathBuf) -> Result<(), String> {
+    let _guard = PACKS_INIT
+        .lock()
+        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?;
+    let slot = PACKS_MANAGER.get_or_init(|| std::sync::RwLock::new(None));
+    let previous_manager = slot
+        .read()
+        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?
+        .clone();
+    let previous_revision = if let Some(manager) = previous_manager.as_ref() {
+        manager.retire_for_reconfigure()?;
+        manager.cached_with_revision().1
+    } else {
+        0
+    };
+    let manager = PackManager::new(storage_root);
+    manager.ensure_revision_floor(previous_revision.saturating_add(1));
+    let mut manager_slot = slot
+        .write()
+        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?;
+    *manager_slot = Some(std::sync::Arc::new(manager));
+    Ok(())
 }
 
-static PACKS_MANAGER: OnceLock<std::sync::Arc<PackManager>> = OnceLock::new();
+pub fn packs_manager() -> Option<std::sync::Arc<PackManager>> {
+    PACKS_MANAGER
+        .get()
+        .and_then(|slot| slot.read().ok().and_then(|slot| slot.clone()))
+}
+
+static PACKS_MANAGER: OnceLock<std::sync::RwLock<Option<std::sync::Arc<PackManager>>>> =
+    OnceLock::new();
 static PACKS_INIT: Mutex<()> = Mutex::new(());
 
 /// Complete support state and its revision, read under one lock.
 pub fn cached_with_revision() -> (TinyAsrSupport, u64) {
-    if let Some(manager) = PACKS_MANAGER.get() {
+    if let Some(manager) = packs_manager() {
         return manager.cached_with_revision();
     }
     let cache = fallback_cache().lock().unwrap();
@@ -773,7 +857,7 @@ pub fn cached_with_revision() -> (TinyAsrSupport, u64) {
 }
 
 pub fn snapshot() -> TinyAsrSupport {
-    if let Some(manager) = PACKS_MANAGER.get() {
+    if let Some(manager) = packs_manager() {
         return manager.snapshot();
     }
     fallback_cache().lock().unwrap().snapshot()
@@ -781,7 +865,7 @@ pub fn snapshot() -> TinyAsrSupport {
 
 /// Record a pack state transition. The support revision changes only when the state changes.
 pub fn record_pack_status(pack_id: &str, status: TinyAsrPackStatus) -> bool {
-    if let Some(manager) = PACKS_MANAGER.get() {
+    if let Some(manager) = packs_manager() {
         return manager.record_status(pack_id, status);
     }
     fallback_cache().lock().unwrap().set_status(pack_id, status)
@@ -792,25 +876,19 @@ pub async fn prepare_source(
     source: SourceLanguage,
     network: crate::clients::transport::provider_network::ProviderNetwork,
 ) -> Result<TinyAsrSupport, String> {
-    let manager = PACKS_MANAGER
-        .get()
-        .ok_or_else(|| "tinyasr_pack_storage_unavailable".to_string())?;
+    let manager = packs_manager().ok_or_else(|| "tinyasr_pack_storage_unavailable".to_string())?;
     manager.prepare_source(source, network).await
 }
 
 /// Cancel the in-flight download for a pack and wait for temporary-file cleanup.
 pub async fn cancel_pack_download(pack_id: &str) -> Result<TinyAsrSupport, String> {
-    let manager = PACKS_MANAGER
-        .get()
-        .ok_or_else(|| "tinyasr_pack_storage_unavailable".to_string())?;
+    let manager = packs_manager().ok_or_else(|| "tinyasr_pack_storage_unavailable".to_string())?;
     manager.cancel(pack_id).await
 }
 
 /// Delete an installed pack and return its Pack Status to not installed.
 pub fn delete_pack(pack_id: &str) -> Result<TinyAsrSupport, String> {
-    let manager = PACKS_MANAGER
-        .get()
-        .ok_or_else(|| "tinyasr_pack_storage_unavailable".to_string())?;
+    let manager = packs_manager().ok_or_else(|| "tinyasr_pack_storage_unavailable".to_string())?;
     manager.delete(pack_id)
 }
 
@@ -821,6 +899,24 @@ pub fn validate_source(
     installed_required: bool,
 ) -> Result<TinyAsrLanguage, String> {
     let support = snapshot();
+    if installed_required && source == SourceLanguage::Automatic {
+        let has_installed_language = support.languages.iter().any(|language| {
+            language.source_language != SourceLanguage::Automatic
+                && language.status == TinyAsrPackStatus::Installed
+        });
+        if !has_installed_language {
+            let downloading = support.languages.iter().any(|language| {
+                language.source_language != SourceLanguage::Automatic
+                    && language.status == TinyAsrPackStatus::Downloading
+            });
+            return Err(if downloading {
+                "tinyasr_pack_downloading"
+            } else {
+                "tinyasr_pack_not_installed"
+            }
+            .into());
+        }
+    }
     let language = support
         .languages
         .into_iter()

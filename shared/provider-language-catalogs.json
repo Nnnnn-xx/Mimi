@@ -1331,6 +1331,7 @@
   },
   "tinyAsr": {
     "sourceLanguages": [
+      "auto",
       "zh",
       "en",
       "ja",
@@ -1592,6 +1593,6 @@
     "references": [
       "https://huggingface.co/TelegramMessenger/TinyASR"
     ],
-    "scope": "Explicit Source Languages mapped to TinyAsr Language Packs. Variants TinyAsr does not distinguish collapse to one model language code; languages without a mapping are not offered and automatic detection is unavailable."
+    "scope": "Explicit Source Languages mapped to TinyAsr Language Packs plus Automatic detection through the shared tinylid Language Pack. Variants TinyAsr does not distinguish collapse to one model language code; languages without a mapping are not offered."
   }
 }

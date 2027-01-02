@@ -95,7 +95,7 @@ class ProviderLanguageCatalogTest {
         }
     }
 
-    @Test fun tinyAsrSourcesMatchTheSharedContractAndExcludeAutomaticAndUnmapped() {
+    @Test fun tinyAsrSourcesMatchTheSharedContractAndIncludeAutomaticWithMappedLanguages() {
         val catalog = JSONObject(requireNotNull(javaClass.getResourceAsStream("/provider-language-catalogs.json"))
             .bufferedReader().use { it.readText() }).getJSONObject("tinyAsr")
         val expected = catalog.getJSONArray("sourceLanguages").let { values ->
@@ -103,12 +103,12 @@ class ProviderLanguageCatalogTest {
         }
         val sources = ServiceProvider.TINY_ASR.sourcesForTranslation(TextTranslationProvider.NONE)
         assertEquals(expected, sources)
-        assertFalse("auto" in sources)
+        assertTrue("auto" in sources)
         assertFalse("tl" in sources)
         assertFalse("wuu" in sources)
         assertTrue("en" in sources && "en-GB" in sources && "zh_tw" in sources && "ar-EG" in sources)
         assertEquals("en" to "original", ServiceProvider.TINY_ASR.normalize("en", "original", TextTranslationProvider.NONE))
-        assertEquals("zh" to "original", ServiceProvider.TINY_ASR.normalize("auto", "original", TextTranslationProvider.NONE))
+        assertEquals("auto" to "original", ServiceProvider.TINY_ASR.normalize("auto", "original", TextTranslationProvider.NONE))
         assertFalse(ServiceProvider.TINY_ASR.supportsPair("tl", "original", TextTranslationProvider.NONE))
         val speech = ServiceConfiguration(ServiceProvider.TINY_ASR, emptyMap())
         assertTrue(ServiceProvider.TINY_ASR.configured(emptyMap()))

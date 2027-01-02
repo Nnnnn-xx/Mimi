@@ -205,7 +205,10 @@ pub(super) fn custom_speech_capabilities(
         capabilities.source_languages = SourceLanguage::ALL.to_vec();
     }
     if provider == ProviderKind::TinyAsr {
-        let tiny_asr_sources = crate::tinyasr::source_languages();
+        let mut tiny_asr_sources = crate::tinyasr::selectable_source_languages();
+        if route == TextTranslation::Apple && target != TargetLanguage::Original {
+            tiny_asr_sources.retain(|language| *language != SourceLanguage::Automatic);
+        }
         capabilities.source_languages = tiny_asr_sources
             .into_iter()
             .filter(|language| capabilities.source_languages.contains(language))

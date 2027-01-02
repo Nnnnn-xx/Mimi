@@ -506,6 +506,18 @@ class MainActivity : AppCompatActivity() {
             getString(if (source) R.string.language_source_title else R.string.language_target_title),
             getString(R.string.language_sheet_hint), 22f, "language-help"))
         val options = content.findViewById<LinearLayout>(R.id.language_options)
+        var tinyAsrStatus: TextView? = null
+        if (tinyAsr) {
+            tinyAsrStatus = TextView(this).apply {
+                tag = "language-tinyasr-status"
+                text = getString(R.string.speech_tinyasr_loading)
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.mimi_muted))
+                setPadding(dp(16), 0, dp(16), dp(10))
+            }
+            options.addView(tinyAsrStatus, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
         val presets = if (!source && speech.speechTranslationMode == "simultaneous")
             LanguagePreset.savedTargets(noBackupFilesDir, provider) else emptySet()
         val rows = linkedMapOf<String, MaterialButton>()
@@ -522,6 +534,7 @@ class MainActivity : AppCompatActivity() {
                 minHeight = dp(54)
                 setPadding(dp(16), 0, dp(16), 0)
                 cornerRadius = dp(12)
+                isEnabled = !tinyAsr
                 if (code == selected) {
                     setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.mimi_surface))
                     setIconResource(R.drawable.ic_check)
@@ -529,6 +542,7 @@ class MainActivity : AppCompatActivity() {
                     iconTint = ContextCompat.getColorStateList(context, R.color.mimi_text)
                 }
                 setOnClickListener {
+                    if (tinyAsr && tinyAsrSupport == null) return@setOnClickListener
                     dialog.dismiss()
                     val pack = tinyAsrSupport?.forSource(code)
                     if (provider == app.yuxino.mimi.android.provider.ServiceProvider.TINY_ASR &&
@@ -569,17 +583,31 @@ class MainActivity : AppCompatActivity() {
         dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?.backgroundTintList = ContextCompat.getColorStateList(this, R.color.mimi_bg)
         if (tinyAsr) {
-            TinyAsrPackController(tinyAsrStorageRoot(filesDir)).supportAsync { result ->
-                val snapshot = result.getOrNull() ?: return@supportAsync
-                runOnUiThread {
-                    if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
-                    tinyAsrSupport = snapshot
-                    for ((code, row) in rows) {
-                        if (!row.isAttachedToWindow) continue
-                        row.text = languageText(baseLabels.getValue(code), code, snapshot)
+            fun loadSupport() {
+                tinyAsrSupport = null
+                rows.values.forEach { it.isEnabled = false }
+                tinyAsrStatus?.text = getString(R.string.speech_tinyasr_loading)
+                tinyAsrStatus?.setTextColor(ContextCompat.getColor(this, R.color.mimi_muted))
+                tinyAsrStatus?.setOnClickListener(null)
+                TinyAsrPackController(tinyAsrStorageRoot(filesDir)).supportAsync { result ->
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
+                        result.onSuccess { snapshot ->
+                            tinyAsrSupport = snapshot
+                            tinyAsrStatus?.visibility = View.GONE
+                            for ((code, row) in rows) {
+                                row.isEnabled = true
+                                row.text = languageText(baseLabels.getValue(code), code, snapshot)
+                            }
+                        }.onFailure {
+                            tinyAsrStatus?.text = getString(R.string.speech_tinyasr_load_failed)
+                            tinyAsrStatus?.setTextColor(ContextCompat.getColor(this, R.color.mimi_text))
+                            tinyAsrStatus?.setOnClickListener { loadSupport() }
+                        }
                     }
                 }
             }
+            loadSupport()
         }
     }
 

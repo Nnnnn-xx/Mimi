@@ -389,7 +389,26 @@ export const useStore = create<StoreState>()((set, get) => ({
     if (sessionSettingsAreChanging(current.session)) throw new Error("source_switch_busy");
     if (!sourceLanguagesForSettings(current.settings).includes(language)) throw new Error("source_switch_unsupported");
     if (isTauri) {
-      await sessionSwitchSourceLanguage(language);
+      const revision = settingsResponseGate.capture();
+      try {
+        const snapshot = await sessionSwitchSourceLanguage(language);
+        if (settingsResponseGate.applyIfCurrent(revision)) {
+          settingsSaveCoordinator.invalidate();
+          set({ settings: snapshot });
+        }
+      } catch (error) {
+        // Some failures happen after the preference write and broadcast.
+        try {
+          const snapshot = await settingsGet();
+          if (settingsResponseGate.applyIfCurrent(revision)) {
+            settingsSaveCoordinator.invalidate();
+            set({ settings: snapshot });
+          }
+        } catch {
+          // Preserve the original switch error.
+        }
+        throw error;
+      }
       return;
     }
     set((state) => ({
@@ -550,7 +569,7 @@ export const useStore = create<StoreState>()((set, get) => ({
     if (sourceLanguage) {
       ensureProfileMutationsAllowed(get().session);
       const provider = get().settings.profiles.find(profile => profile.id === profileId)?.provider;
-      if (!isOnDeviceProvider(provider) || sourceLanguage === "auto") {
+      if (!isOnDeviceProvider(provider) || (sourceLanguage === "auto" && provider !== "tinyAsr")) {
         throw new Error(languageUnsupportedLabel(provider));
       }
     }

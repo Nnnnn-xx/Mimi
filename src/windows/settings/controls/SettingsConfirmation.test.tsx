@@ -194,6 +194,29 @@ it("keeps confirmation disabled while Cancel and Escape remain available", async
   await key("Escape"); expect(actions.onCancel).toHaveBeenCalledOnce();
 });
 
+it("renders an optional third action and honors its disabled state", async () => {
+  const onExtra = vi.fn();
+  await render({
+    variant: "default",
+    extraAction: { label: "Keep old folder", icon: "download", onClick: onExtra },
+  });
+  const buttons = [...modal().querySelectorAll<HTMLButtonElement>("button")];
+  expect(buttons).toHaveLength(3);
+  expect(buttons[1].textContent).toBe("Keep old folder");
+  expect(buttons[1].querySelector(".lucide-download")).not.toBeNull();
+  await act(() => buttons[1].click());
+  expect(onExtra).toHaveBeenCalledOnce();
+
+  await render({
+    disabled: true,
+    extraAction: { label: "Keep old folder", disabled: true, onClick: onExtra },
+  });
+  const disabledButtons = [...modal().querySelectorAll<HTMLButtonElement>("button")];
+  expect(disabledButtons[1].disabled).toBe(true);
+  await act(() => disabledButtons[1].click());
+  expect(onExtra).toHaveBeenCalledOnce();
+});
+
 it("blocks background interaction and restores prior focus, inert attributes, accessibility, and scroll", async () => {
   const previous = document.createElement("button"); extras.push(previous); document.body.append(previous);
   const outsideClick = vi.fn(); previous.addEventListener("click", outsideClick);

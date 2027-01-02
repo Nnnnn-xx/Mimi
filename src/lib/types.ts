@@ -372,7 +372,7 @@ export interface AppleSpeechSupport {
 export type TinyAsrPackStatus = "not_installed" | "downloading" | "installed";
 
 export interface TinyAsrLanguage {
-  sourceLanguage: Exclude<SourceLanguage, "auto">;
+  sourceLanguage: SourceLanguage;
   packId: string;
   modelLanguage: string;
   packSizeBytes: number;
@@ -389,6 +389,8 @@ export interface TinyAsrSupport {
   available: boolean;
   revision: number;
   languages: TinyAsrLanguage[];
+  modelDirectory?: string;
+  defaultModelDirectory?: string;
 }
 
 export interface TinyAsrPackEvent {

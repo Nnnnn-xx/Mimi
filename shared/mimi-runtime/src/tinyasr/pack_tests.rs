@@ -15,6 +15,28 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
+#[tokio::test]
+async fn retired_manager_refuses_new_downloads_and_deletes() {
+    let temp = tempfile::tempdir().unwrap();
+    let manager = Arc::new(PackManager::new(temp.path().join("models")));
+    let revision = manager.cached_with_revision().1;
+    manager.retire_for_reconfigure().unwrap();
+    assert!(!manager.record_status("zh", TinyAsrPackStatus::Installed));
+    assert_eq!(manager.cached_with_revision().1, revision);
+    let network = ProviderNetwork::resolve(&ProxyConfig::default()).unwrap();
+    assert_eq!(
+        manager
+            .prepare_source(SourceLanguage::English, network)
+            .await
+            .unwrap_err(),
+        "tinyasr_pack_storage_unavailable"
+    );
+    assert_eq!(
+        manager.delete("en-es-it-pt").unwrap_err(),
+        "tinyasr_pack_storage_unavailable"
+    );
+}
+
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -249,6 +271,34 @@ where
     }
 }
 
+fn wait_for_last_event<F>(
+    events: &Arc<Mutex<Vec<TinyAsrPackEvent>>>,
+    predicate: F,
+) -> TinyAsrPackEvent
+where
+    F: Fn(&TinyAsrPackEvent) -> bool,
+{
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(event) = events
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|event| predicate(event))
+            .cloned()
+        {
+            return event;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for pack event: {:?}",
+            events.lock().unwrap().last()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn english_language(support: &TinyAsrSupport) -> &TinyAsrLanguage {
     support
         .languages
@@ -326,7 +376,9 @@ async fn explicit_download_verifies_decompresses_installs_and_survives_restart()
     assert_eq!(metadata.sha256, english.pack.recognizer.sha256);
     assert_eq!(metadata.vad_sha256, english.pack.vad.sha256);
 
-    let last_event = events.lock().unwrap().last().cloned().unwrap();
+    let last_event = wait_for_last_event(&events, |event| {
+        event.status == TinyAsrPackStatus::Installed
+    });
     assert_eq!(last_event.status, TinyAsrPackStatus::Installed);
     assert_eq!(last_event.pack_id, "en-es-it-pt");
 
@@ -348,6 +400,52 @@ async fn explicit_download_verifies_decompresses_installs_and_survives_restart()
         english_language(&again).status,
         TinyAsrPackStatus::Installed
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn automatic_prepare_installs_the_shared_language_detection_model() {
+    let (mut catalog, mut files, english, _) = test_catalog();
+    let lid_gz = gzip(b"fake-tinylid-model-bytes");
+    files.insert("/models/tinylid.bin.gz".into(), lid_gz.clone());
+    catalog.push(CatalogPack {
+        id: LID_PACK_ID.into(),
+        languages: vec!["auto".into()],
+        recognizer: CatalogFile {
+            name: "tinylid.bin.gz".into(),
+            size: lid_gz.len() as u64,
+            sha256: sha256_hex(&lid_gz),
+        },
+        vad: english.pack.vad.clone(),
+    });
+    let (base, server) = serve_files(files).await;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("models").join("tinyasr");
+    let manager = Arc::new(PackManager::with_catalog(&root, catalog).with_hosts(vec![base]));
+    manager
+        .prepare_source(SourceLanguage::Automatic, direct())
+        .await
+        .unwrap();
+    let installed = wait_for_support(&manager, |support| {
+        support.languages.iter().any(|language| {
+            language.source_language == SourceLanguage::Automatic
+                && language.status == TinyAsrPackStatus::Installed
+        })
+    });
+    let automatic = installed
+        .languages
+        .iter()
+        .find(|language| language.source_language == SourceLanguage::Automatic)
+        .unwrap();
+    assert_eq!(automatic.pack_id, LID_PACK_ID);
+    assert!(root.join(LID_PACK_ID).join("tinylid.bin").exists());
+    assert!(manager.installed_pack(LID_PACK_ID).is_some());
+    let deleted = manager.delete(LID_PACK_ID).unwrap();
+    assert!(deleted.languages.iter().any(|language| {
+        language.source_language == SourceLanguage::Automatic
+            && language.status == TinyAsrPackStatus::NotInstalled
+    }));
+    assert!(!root.join(LID_PACK_ID).exists());
+    server.abort();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -411,7 +509,9 @@ async fn cancel_stops_the_download_and_removes_temporary_files() {
     assert!(!staging_dir(&root, "en-es-it-pt").exists());
     assert!(!root.join("en-es-it-pt").exists());
     assert!(!root.join("staging").exists());
-    let last_event = events.lock().unwrap().last().cloned().unwrap();
+    let last_event = wait_for_last_event(&events, |event| {
+        event.status == TinyAsrPackStatus::NotInstalled && event.error.is_none()
+    });
     assert_eq!(last_event.status, TinyAsrPackStatus::NotInstalled);
     assert!(last_event.error.is_none());
 
@@ -465,7 +565,10 @@ async fn sha256_mismatch_is_rejected_and_leaves_no_installed_pack() {
     assert!(!root.join("en-es-it-pt").exists());
     assert!(!staging_dir(&root, "en-es-it-pt").exists());
     assert_eq!(english.pack.recognizer.sha256.len(), 64);
-    let last_event = events.lock().unwrap().last().cloned().unwrap();
+    let last_event = wait_for_last_event(&events, |event| {
+        event.status == TinyAsrPackStatus::NotInstalled
+            && event.error.as_deref() == Some("tinyasr_pack_checksum_mismatch")
+    });
     assert_eq!(last_event.status, TinyAsrPackStatus::NotInstalled);
     assert_eq!(
         last_event.error.as_deref(),
@@ -502,7 +605,10 @@ async fn mirror_failure_falls_back_and_reports_the_host_actually_used() {
         english_language(&installed).host.as_deref(),
         Some(expected_host.as_str())
     );
-    let last_event = events.lock().unwrap().last().cloned().unwrap();
+    let last_event = wait_for_last_event(&events, |event| {
+        event.status == TinyAsrPackStatus::Installed
+            && event.host.as_deref() == Some(expected_host.as_str())
+    });
     assert_eq!(last_event.status, TinyAsrPackStatus::Installed);
     assert_eq!(last_event.host.as_deref(), Some(expected_host.as_str()));
     let metadata: PackMetadata = serde_json::from_slice(
@@ -613,7 +719,9 @@ async fn delete_removes_files_and_returns_to_not_installed() {
     assert!(!language.installed);
     assert!(language.host.is_none());
     assert!(!root.join("en-es-it-pt").exists());
-    let last_event = events.lock().unwrap().last().cloned().unwrap();
+    let last_event = wait_for_last_event(&events, |event| {
+        event.status == TinyAsrPackStatus::NotInstalled && event.pack_id == "en-es-it-pt"
+    });
     assert_eq!(last_event.status, TinyAsrPackStatus::NotInstalled);
     assert_eq!(last_event.pack_id, "en-es-it-pt");
     assert_eq!(

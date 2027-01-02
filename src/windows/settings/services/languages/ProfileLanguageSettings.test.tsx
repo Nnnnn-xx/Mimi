@@ -7,8 +7,15 @@ import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
 import { I18N, setStoredUiLanguage } from "../../../../lib/i18n";
 import { useStore } from "../../../../lib/store";
 import { SOURCE_LANGUAGE_DISPLAY_NAMES, TARGET_LANGUAGE_DISPLAY_NAMES, type SettingsSnapshot } from "../../../../lib/types";
+import { getTinyAsrSupport } from "../../../../lib/ipc";
 import { ProfileLanguageSettings } from "./ProfileLanguageSettings";
 import { VoiceSettings } from "../../audio/VoiceSettings";
+
+vi.mock("../../../../lib/ipc", async importOriginal => ({
+  ...await importOriginal<typeof import("../../../../lib/ipc")>(),
+  getTinyAsrSupport: vi.fn(),
+  listenTinyAsrPack: vi.fn(() => Promise.resolve(() => {})),
+}));
 
 const initial = useStore.getState();
 let host: HTMLDivElement, root: Root;
@@ -21,6 +28,7 @@ beforeEach(() => {
   setStoredUiLanguage("en");
   settings = { ...initial.settings, sourceLanguage: "auto", targetLanguage: "en", languageCapabilities: undefined,
     profiles: [{ id: "test", name: "Test", provider: "alibabaCloud", credentialState: "present" }], activeProfileId: "test" };
+  vi.mocked(getTinyAsrSupport).mockReset().mockResolvedValue({ available: false, revision: 0, languages: [] });
   save = vi.fn<typeof initial.saveSettings>().mockResolvedValue(undefined);
   switchSource = vi.fn<typeof initial.switchSourceLanguage>().mockResolvedValue(undefined); switchTarget = vi.fn<typeof initial.switchTargetLanguage>().mockResolvedValue(undefined);
   useStore.setState({ ...initial, settings, saveSettings: save, switchSourceLanguage: switchSource, switchTargetLanguage: switchTarget }, true);
@@ -45,6 +53,81 @@ async function choose(label: string, code: string) {
   const option = options.find(node => node.textContent === TARGET_LANGUAGE_DISPLAY_NAMES[code as keyof typeof TARGET_LANGUAGE_DISPLAY_NAMES]) ?? options[0];
   await act(async () => option.click());
 }
+
+it("marks TinyAsr languages that need a pack and links to TinyAsr settings", async () => {
+  const openTinyAsr = vi.fn();
+  vi.mocked(getTinyAsrSupport).mockResolvedValue({ available: true, revision: 1, languages: [
+    { sourceLanguage: "en", packId: "en-es-it-pt", modelLanguage: "en", packSizeBytes: 32, status: "installed", installed: true, downloading: false },
+    { sourceLanguage: "zh", packId: "zh", modelLanguage: "zh-Hans", packSizeBytes: 32, status: "not_installed", installed: false, downloading: false },
+  ] });
+  settings = { ...settings, sourceLanguage: "zh", targetLanguage: "original", activeProfileId: "tiny",
+    profiles: [{ id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "present" }],
+    languageCapabilities: { profileId: "tiny", provider: "tinyAsr", textTranslation: "followService", targetLanguage: "original",
+      sourceLanguages: ["en", "zh"], targetLanguages: ["original"], tinyAsrSupportRevision: 1 } };
+  await act(async () => root.render(<ProfileLanguageSettings settings={settings} onOpenTinyAsrResources={openTinyAsr} />));
+  await vi.waitFor(() => expect(host.textContent).toContain(I18N.settings.tinyAsrAssetsMissing));
+  const action = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.tinyAsrOpenResources)!;
+  await act(async () => action.click());
+  expect(openTinyAsr).toHaveBeenCalledOnce();
+  await act(async () => host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${I18N.settings.sourceLanguage}"]`)!.click());
+  const choices = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(option => option.textContent);
+  expect(choices).toEqual([SOURCE_LANGUAGE_DISPLAY_NAMES.en, `${SOURCE_LANGUAGE_DISPLAY_NAMES.zh} · ${I18N.settings.tinyAsrPackNotInstalled}`]);
+});
+
+it("marks automatic TinyAsr detection as missing a language pack and links to TinyAsr settings", async () => {
+  const openTinyAsr = vi.fn();
+  vi.mocked(getTinyAsrSupport).mockResolvedValue({ available: true, revision: 1, languages: [
+    { sourceLanguage: "auto", packId: "tinylid", modelLanguage: "auto", packSizeBytes: 100, status: "installed", installed: true, downloading: false },
+    { sourceLanguage: "en", packId: "en-es-it-pt", modelLanguage: "en", packSizeBytes: 100, status: "downloading", installed: false, downloading: true, downloadedBytes: 50, totalBytes: 100 },
+  ] });
+  settings = { ...settings, sourceLanguage: "auto", targetLanguage: "original", activeProfileId: "tiny",
+    profiles: [{ id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "present" }],
+    languageCapabilities: { profileId: "tiny", provider: "tinyAsr", textTranslation: "followService", targetLanguage: "original",
+      sourceLanguages: ["auto", "en"], targetLanguages: ["original"], tinyAsrSupportRevision: 1 } };
+  await act(async () => root.render(<ProfileLanguageSettings settings={settings} onOpenTinyAsrResources={openTinyAsr} />));
+  await vi.waitFor(() => expect(host.textContent).toContain(I18N.settings.tinyAsrAssetsMissing));
+  const action = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.tinyAsrOpenResources)!;
+  await act(async () => action.click());
+  expect(openTinyAsr).toHaveBeenCalledOnce();
+  await act(async () => host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${I18N.settings.sourceLanguage}"]`)!.click());
+  const choices = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(option => option.textContent);
+  expect(choices).toEqual([
+    SOURCE_LANGUAGE_DISPLAY_NAMES.auto,
+    `${SOURCE_LANGUAGE_DISPLAY_NAMES.en} · ${I18N.settings.tinyAsrPackDownloading}`,
+  ]);
+});
+
+it("does not show a TinyAsr pack notice while TinyAsr support is unavailable", async () => {
+  const openTinyAsr = vi.fn();
+  vi.mocked(getTinyAsrSupport).mockResolvedValue({ available: false, revision: 0, languages: [] });
+  settings = { ...settings, sourceLanguage: "auto", targetLanguage: "original", activeProfileId: "tiny",
+    profiles: [{ id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "present" }],
+    languageCapabilities: { profileId: "tiny", provider: "tinyAsr", textTranslation: "followService", targetLanguage: "original",
+      sourceLanguages: ["auto"], targetLanguages: ["original"], tinyAsrSupportRevision: 0 } };
+  await act(async () => root.render(<ProfileLanguageSettings settings={settings} onOpenTinyAsrResources={openTinyAsr} />));
+  await vi.waitFor(() => expect(getTinyAsrSupport).toHaveBeenCalled());
+  expect(host.textContent).not.toContain(I18N.settings.tinyAsrAssetsMissing);
+  expect([...host.querySelectorAll<HTMLButtonElement>("button")].some(button => button.textContent === I18N.settings.tinyAsrOpenResources)).toBe(false);
+});
+
+it("does not show TinyAsr pack notices after switching to another provider", async () => {
+  const openTinyAsr = vi.fn();
+  vi.mocked(getTinyAsrSupport).mockResolvedValue({ available: true, revision: 1, languages: [
+    { sourceLanguage: "auto", packId: "tinylid", modelLanguage: "auto", packSizeBytes: 100, status: "not_installed", installed: false, downloading: false },
+    { sourceLanguage: "en", packId: "en-es-it-pt", modelLanguage: "en", packSizeBytes: 100, status: "not_installed", installed: false, downloading: false },
+  ] });
+  settings = { ...settings, sourceLanguage: "auto", targetLanguage: "original", activeProfileId: "tiny",
+    profiles: [{ id: "tiny", name: "TinyAsr", provider: "tinyAsr", credentialState: "present" }],
+    languageCapabilities: { profileId: "tiny", provider: "tinyAsr", textTranslation: "followService", targetLanguage: "original",
+      sourceLanguages: ["auto", "en"], targetLanguages: ["original"], tinyAsrSupportRevision: 1 } };
+  await act(async () => root.render(<ProfileLanguageSettings settings={settings} onOpenTinyAsrResources={openTinyAsr} />));
+  await vi.waitFor(() => expect(host.textContent).toContain(I18N.settings.tinyAsrAssetsMissing));
+  settings = { ...settings, sourceLanguage: "en", targetLanguage: "en", activeProfileId: "rt", languageCapabilities: undefined,
+    profiles: [{ id: "rt", name: "Realtime", provider: "openAIRealtime", credentialState: "present" }] };
+  await act(async () => root.render(<ProfileLanguageSettings settings={settings} onOpenTinyAsrResources={openTinyAsr} />));
+  expect(host.textContent).not.toContain(I18N.settings.tinyAsrAssetsMissing);
+  expect([...host.querySelectorAll<HTMLButtonElement>("button")].some(button => button.textContent === I18N.settings.tinyAsrOpenResources)).toBe(false);
+});
 
 it("keeps saved Apple text languages visible when the runtime catalog is unavailable", async () => {
   settings = { ...settings, sourceLanguage: "fr", targetLanguage: "ja", profiles: [{ ...settings.profiles[0], textTranslation: "apple" }] };

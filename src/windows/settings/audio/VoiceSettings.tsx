@@ -10,7 +10,11 @@ import { SettingsRow, SettingsSection, SettingsSelect } from "../controls/Settin
 import { settingsPageCopy } from "../navigation/SettingsPageCopy";
 import { useSettingsToast } from "../feedback/useSettingsToast";
 
-export function VoiceSettings({ onOpenModels, onOpenAppleResources }: { onOpenModels: () => void; onOpenAppleResources: () => void }) {
+export function VoiceSettings({ onOpenModels, onOpenAppleResources, onOpenTinyAsrResources }: {
+  onOpenModels: () => void;
+  onOpenAppleResources: () => void;
+  onOpenTinyAsrResources?: () => void;
+}) {
   const settings = useStore(state => state.settings);
   const status = useStore(state => state.session.status.kind);
   const selectProfile = useStore(state => state.selectProfile);
@@ -38,6 +42,6 @@ export function VoiceSettings({ onOpenModels, onOpenAppleResources }: { onOpenMo
           onChange={id => { void choose(id); }} /> : <button type="button" className="settings-button settings-button--quiet settings-button--compact" onClick={onOpenModels}>{I18N.settings.addProfile}</button>}
       </SettingsRow>
     </SettingsSection>
-    {settings.profiles.some(profile => profile.id === settings.activeProfileId) && <ProfileLanguageSettings settings={settings} busy={busy} onOpenAppleResources={onOpenAppleResources} />}
+    {settings.profiles.some(profile => profile.id === settings.activeProfileId) && <ProfileLanguageSettings settings={settings} busy={busy} onOpenAppleResources={onOpenAppleResources} onOpenTinyAsrResources={onOpenTinyAsrResources} />}
   </div>;
 }

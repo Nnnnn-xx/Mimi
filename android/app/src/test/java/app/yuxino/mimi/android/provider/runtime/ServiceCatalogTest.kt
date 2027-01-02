@@ -128,8 +128,9 @@ class ServiceCatalogTest {
         assertTrue(ServiceProvider.TINY_ASR.defaultsToOriginalCaptions)
         assertEquals(listOf(ServiceProvider.TINY_ASR), ORDERED_SERVICE_PROVIDERS.drop(5).take(1))
         assertTrue(ServiceProvider.TINY_ASR.configured(emptyMap()))
-        assertEquals(84, ServiceProvider.TINY_ASR.sources.size)
-        assertFalse("auto" in ServiceProvider.TINY_ASR.sources)
+        assertEquals(85, ServiceProvider.TINY_ASR.sources.size)
+        assertTrue("auto" in ServiceProvider.TINY_ASR.sources)
+        assertEquals("auto" to "original", ServiceProvider.TINY_ASR.normalize("auto", "original"))
         assertEquals(listOf("original"), ServiceProvider.TINY_ASR.targets)
         assertEquals("en", ServiceProvider.TINY_ASR.normalize("en", "original").first)
         assertTrue(ServiceProvider.TINY_ASR.normalize("en", "zh", TextTranslationProvider.OPENAI_COMPATIBLE) ==

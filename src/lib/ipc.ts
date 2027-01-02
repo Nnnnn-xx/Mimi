@@ -63,8 +63,18 @@ export function getTinyAsrSupport(): Promise<TinyAsrSupport> {
   return isTauri ? invoke<TinyAsrSupport>("get_tinyasr_support") : Promise.resolve({ available: false, revision: 0, languages: [] });
 }
 
+/** Native folder picker for the TinyAsr model directory; `null` when cancelled. */
+export function pickTinyAsrModelDirectory(): Promise<string | null> {
+  return isTauri ? invoke<string | null>("pick_tinyasr_model_directory") : Promise.resolve(null);
+}
+
+/** Persist and activate a custom TinyAsr model directory; `null` restores the default. */
+export function setTinyAsrModelDirectory(path: string | null, migrate: boolean): Promise<TinyAsrSupport> {
+  return invoke<TinyAsrSupport>("set_tinyasr_model_directory", { path, migrate });
+}
+
 /** Explicit user action only: starts downloading the Language Pack for a Source Language. */
-export function prepareTinyAsrPack(sourceLanguage: Exclude<SourceLanguage, "auto">): Promise<TinyAsrSupport> {
+export function prepareTinyAsrPack(sourceLanguage: SourceLanguage): Promise<TinyAsrSupport> {
   return invoke<TinyAsrSupport>("prepare_tinyasr_pack", { sourceLanguage });
 }
 
@@ -139,8 +149,8 @@ export function sessionClearSubtitles(): Promise<void> {
 
 export function sessionSwitchSourceLanguage(
   language: SourceLanguage,
-): Promise<void> {
-  return invoke("session_switch_source_language", { language });
+): Promise<SettingsSnapshot> {
+  return invoke<SettingsSnapshot>("session_switch_source_language", { language });
 }
 
 export function sessionSwitchAudioInput(input: AudioInput): Promise<void> {

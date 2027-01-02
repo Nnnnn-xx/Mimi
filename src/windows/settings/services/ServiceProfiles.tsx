@@ -300,7 +300,8 @@ export function ServiceProfiles({
     if (provider === "tinyAsr" && !tinyAsr.support?.available) {
       setFeedback({
         tone: "error",
-        message: tinyAsr.failed ? I18N.settings.tinyAsrLoadFailed : I18N.settings.tinyAsrUnavailable,
+        message: tinyAsr.failed ? I18N.settings.tinyAsrLoadFailed
+          : tinyAsr.loading ? I18N.settings.tinyAsrLoading : I18N.settings.tinyAsrUnavailable,
       });
       if (!tinyAsr.loading) void tinyAsr.refresh();
       return;
@@ -587,6 +588,7 @@ export function ServiceProfiles({
             <ProviderPicker
               initialSetup={initialSetup}
               apple={apple}
+              tinyAsr={tinyAsr}
               disabled={mutationsDisabled}
               cancelDisabled={pendingAction !== null}
               requiresStop={requiresStop}

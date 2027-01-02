@@ -10,6 +10,113 @@
   background: rgba(var(--settings-ink), 0.025);
 }
 
+.tinyasr-pack-summary__actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tinyasr-pack-summary__actions .tinyasr-connection-check {
+  display: contents;
+}
+
+.tinyasr-pack-summary__actions .connection-check {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.tinyasr-pack-summary__actions .connection-check > .settings-button {
+  order: 0;
+}
+
+.tinyasr-pack-summary__actions .connection-check > *:not(.settings-button) {
+  order: 1;
+}
+
+.tinyasr-pack-summary__actions .connection-check .settings-feedback {
+  flex: 1 1 100%;
+  max-width: 360px;
+  text-align: end;
+}
+
+.tinyasr-model-directory {
+  display: grid;
+  grid-template-areas:
+    "label actions"
+    "path path";
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--settings-border);
+}
+
+.tinyasr-model-directory__label {
+  grid-area: label;
+  color: var(--settings-text-muted);
+  font-size: 13px;
+}
+
+.tinyasr-model-directory__path {
+  grid-area: path;
+  min-width: 0;
+  color: var(--settings-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tinyasr-model-directory__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tinyasr-model-directory .settings-feedback {
+  grid-column: 1 / -1;
+}
+
+.tinyasr-migrate-destination {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  color: var(--settings-text-muted);
+  font-size: 12px;
+}
+
+.tinyasr-migrate-destination code {
+  padding: 8px 10px;
+  border: 1px solid var(--settings-border);
+  border-radius: 8px;
+  background: rgba(var(--settings-ink), 0.025);
+  color: var(--settings-text);
+  font-family: var(--mimi-ui-font);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .tinyasr-model-directory {
+    grid-template-areas:
+      "label"
+      "path"
+      "actions";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tinyasr-model-directory__actions {
+    justify-content: flex-start;
+  }
+}
+
 .tinyasr-pack-summary__copy {
   display: flex;
   min-width: 0;
@@ -94,6 +201,10 @@
 
   .tinyasr-pack-summary .settings-button {
     align-self: flex-start;
+  }
+
+  .tinyasr-pack-summary__actions {
+    justify-content: flex-start;
   }
 }
 
