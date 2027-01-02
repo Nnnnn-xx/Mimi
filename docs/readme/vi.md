@@ -4,7 +4,7 @@
   <p>Phụ đề dịch trực tiếp cho video, livestream và lớp học trực tuyến.</p>
   <p><a href="https://mimi.yuxino.cn/vi/">Trang web</a> · <a href="https://github.com/yuxino/mimi/releases/latest"><strong>Tải xuống Mimi</strong></a> · <a href="../usage.vi.md">Hướng dẫn sử dụng</a> · <a href="../provider-setup.md#choose">Cấu hình dịch vụ (tiếng Anh)</a></p>
   <p>
-    <a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a> · <a href="es.md">Español</a> · <a href="pt-BR.md">Português (Brasil)</a> · <a href="it.md">Italiano</a> · <strong>Tiếng Việt</strong> · <a href="id.md">Bahasa Indonesia</a> · <a href="tr.md">Türkçe</a> · <a href="pl.md">Polski</a> · <a href="nl.md">Nederlands</a> · <a href="uk.md">Українська</a> · <a href="ar.md" dir="rtl">العربية</a>
+    <a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a> · <a href="es.md">Español</a> · <a href="pt-BR.md">Português (Brasil)</a> · <a href="it.md">Italiano</a> · <strong>Tiếng Việt</strong> · <a href="id.md">Bahasa Indonesia</a> · <a href="tr.md">Türkçe</a> · <a href="pl.md">Polski</a> · <a href="nl.md">Nederlands</a> · <a href="uk.md">Українська</a> · <a href="ar.md" dir="rtl">العربية</a> · <a href="ms.md">Bahasa Melayu</a>
   </p>
   <p>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="Bản phát hành mới nhất"></a>
@@ -92,6 +92,10 @@ Cũng hỗ trợ [nhận dạng giọng nói tùy chỉnh](../provider-setup.md#
 </p>
 
 Hỗ trợ thêm OpenAI / Gemini / xAI Grok / OpenRouter, [DeepLX](../provider-setup.md#deeplx), [ChatMock](../provider-setup.md#chatmock) và mọi [API tương thích OpenAI](../provider-setup.md#openai-compatible).
+
+## Công cụ cộng đồng
+
+[Mimi Companion](https://github.com/Zou-Zhongyuan/mimi-companion) là dự án độc lập của [@Zou-Zhongyuan](https://github.com/Zou-Zhongyuan). Trên máy Mac dùng chip Apple, bạn có thể dùng MLX-Whisper để chuyển giọng nói thành văn bản ngay trên máy và sắp xếp phụ đề cùng bản ghi âm đã lưu theo từng môn học. [Thiết lập và quyền riêng tư](../provider-setup.md#mlx-whisper)
 
 ## Star History
 

@@ -4,7 +4,7 @@
   <p>Subtitel terjemahan langsung untuk video, siaran langsung, dan kelas daring.</p>
   <p><a href="https://mimi.yuxino.cn/id/">Situs web</a> · <a href="https://github.com/yuxino/mimi/releases/latest"><strong>Unduh Mimi</strong></a> · <a href="../usage.id.md">Panduan pengguna</a> · <a href="../provider-setup.md#choose">Pengaturan layanan (bahasa Inggris)</a></p>
   <p>
-    <a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a> · <a href="es.md">Español</a> · <a href="pt-BR.md">Português (Brasil)</a> · <a href="it.md">Italiano</a> · <a href="vi.md">Tiếng Việt</a> · <strong>Bahasa Indonesia</strong> · <a href="tr.md">Türkçe</a> · <a href="pl.md">Polski</a> · <a href="nl.md">Nederlands</a> · <a href="uk.md">Українська</a> · <a href="ar.md" dir="rtl">العربية</a>
+    <a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a> · <a href="es.md">Español</a> · <a href="pt-BR.md">Português (Brasil)</a> · <a href="it.md">Italiano</a> · <a href="vi.md">Tiếng Việt</a> · <strong>Bahasa Indonesia</strong> · <a href="tr.md">Türkçe</a> · <a href="pl.md">Polski</a> · <a href="nl.md">Nederlands</a> · <a href="uk.md">Українська</a> · <a href="ar.md" dir="rtl">العربية</a> · <a href="ms.md">Bahasa Melayu</a>
   </p>
   <p>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="Rilis terbaru"></a>
@@ -92,6 +92,10 @@ Juga mendukung [pengenalan suara kustom](../provider-setup.md#custom-recognition
 </p>
 
 Mendukung pula OpenAI / Gemini / xAI Grok / OpenRouter, [DeepLX](../provider-setup.md#deeplx), [ChatMock](../provider-setup.md#chatmock), dan [API kompatibel OpenAI](../provider-setup.md#openai-compatible) apa pun.
+
+## Alat komunitas
+
+[Mimi Companion](https://github.com/Zou-Zhongyuan/mimi-companion) adalah proyek independen dari [@Zou-Zhongyuan](https://github.com/Zou-Zhongyuan). Di Mac dengan chip Apple, Anda dapat mentranskripsikan audio secara lokal dengan MLX-Whisper dan mengelompokkan takarir serta rekaman yang tersimpan berdasarkan mata kuliah. [Pengaturan dan privasi](../provider-setup.md#mlx-whisper)
 
 ## Star History
 

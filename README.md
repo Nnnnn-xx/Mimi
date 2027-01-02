@@ -6,7 +6,7 @@
 [Website](https://mimi.yuxino.cn/en/) · [**Download Mimi**](https://github.com/yuxino/mimi/releases/latest) · [User guide](docs/usage.md) · [Service setup](docs/provider-setup.md#choose)
 
   <p>
-    <strong>English</strong> · <a href="docs/readme/zh-CN.md">简体中文</a> · <a href="docs/readme/zh-TW.md">繁體中文</a> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/th.md">ภาษาไทย</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/ru.md">Русский</a> · <a href="docs/readme/es.md">Español</a> · <a href="docs/readme/pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/it.md">Italiano</a> · <a href="docs/readme/vi.md">Tiếng Việt</a> · <a href="docs/readme/id.md">Bahasa Indonesia</a> · <a href="docs/readme/tr.md">Türkçe</a> · <a href="docs/readme/pl.md">Polski</a> · <a href="docs/readme/nl.md">Nederlands</a> · <a href="docs/readme/uk.md">Українська</a> · <a href="docs/readme/ar.md" dir="rtl">العربية</a>
+    <strong>English</strong> · <a href="docs/readme/zh-CN.md">简体中文</a> · <a href="docs/readme/zh-TW.md">繁體中文</a> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/th.md">ภาษาไทย</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/ru.md">Русский</a> · <a href="docs/readme/es.md">Español</a> · <a href="docs/readme/pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/it.md">Italiano</a> · <a href="docs/readme/vi.md">Tiếng Việt</a> · <a href="docs/readme/id.md">Bahasa Indonesia</a> · <a href="docs/readme/tr.md">Türkçe</a> · <a href="docs/readme/pl.md">Polski</a> · <a href="docs/readme/nl.md">Nederlands</a> · <a href="docs/readme/uk.md">Українська</a> · <a href="docs/readme/ar.md" dir="rtl">العربية</a> · <a href="docs/readme/ms.md">Bahasa Melayu</a>
   </p>
   <p>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="Latest release"></a>
@@ -100,6 +100,10 @@ Choose a badge for setup instructions. Available modes and languages vary by ser
 </p>
 
 Also supports OpenAI / Gemini / xAI Grok / OpenRouter, [DeepLX](docs/provider-setup.md#deeplx), [ChatMock](docs/provider-setup.md#chatmock), and other [OpenAI-compatible API](docs/provider-setup.md#openai-compatible).
+
+## Community tools
+
+[Mimi Companion](https://github.com/Zou-Zhongyuan/mimi-companion) is an independent project by [@Zou-Zhongyuan](https://github.com/Zou-Zhongyuan). It runs MLX-Whisper locally on Apple silicon Macs and can organize saved captions and recordings by course. [Setup and privacy](docs/provider-setup.md#mlx-whisper)
 
 ## Star History
 

@@ -4,7 +4,7 @@
   <p>Subtítulos traducidos en directo para vídeos, transmisiones y clases en línea.</p>
   <p><a href="https://mimi.yuxino.cn/es/">Sitio web</a> · <a href="https://github.com/yuxino/mimi/releases/latest"><strong>Descargar Mimi</strong></a> · <a href="../usage.es.md">Guía de usuario</a> · <a href="../provider-setup.md#choose">Configurar servicios (inglés)</a></p>
   <p>
-    <a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a> · <strong>Español</strong> · <a href="pt-BR.md">Português (Brasil)</a> · <a href="it.md">Italiano</a> · <a href="vi.md">Tiếng Việt</a> · <a href="id.md">Bahasa Indonesia</a> · <a href="tr.md">Türkçe</a> · <a href="pl.md">Polski</a> · <a href="nl.md">Nederlands</a> · <a href="uk.md">Українська</a> · <a href="ar.md" dir="rtl">العربية</a>
+    <a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a> · <strong>Español</strong> · <a href="pt-BR.md">Português (Brasil)</a> · <a href="it.md">Italiano</a> · <a href="vi.md">Tiếng Việt</a> · <a href="id.md">Bahasa Indonesia</a> · <a href="tr.md">Türkçe</a> · <a href="pl.md">Polski</a> · <a href="nl.md">Nederlands</a> · <a href="uk.md">Українська</a> · <a href="ar.md" dir="rtl">العربية</a> · <a href="ms.md">Bahasa Melayu</a>
   </p>
   <p>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="Última versión"></a>
@@ -92,6 +92,10 @@ También admite [reconocimiento personalizado](../provider-setup.md#custom-recog
 </p>
 
 También admite OpenAI / Gemini / xAI Grok / OpenRouter, [DeepLX](../provider-setup.md#deeplx), [ChatMock](../provider-setup.md#chatmock) y cualquier [API compatible con OpenAI](../provider-setup.md#openai-compatible).
+
+## Herramientas de la comunidad
+
+[Mimi Companion](https://github.com/Zou-Zhongyuan/mimi-companion) es un proyecto independiente de [@Zou-Zhongyuan](https://github.com/Zou-Zhongyuan). En un Mac con chip de Apple, permite transcribir audio en local con MLX-Whisper y organizar los subtítulos y las grabaciones por asignatura. [Configuración y privacidad](../provider-setup.md#mlx-whisper)
 
 ## Star History
 
