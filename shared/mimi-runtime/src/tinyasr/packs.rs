@@ -26,6 +26,9 @@ const METADATA_FILE: &str = "metadata.json";
 const VAD_INSTALLED_NAME: &str = "silero_vad.onnx";
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 const MAX_REDIRECTS: usize = 5;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
+const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogFile {
@@ -131,6 +134,8 @@ pub struct PackManager {
     storage_root: PathBuf,
     catalog: Vec<CatalogPack>,
     hosts: Vec<String>,
+    response_timeout: Duration,
+    stream_idle_timeout: Duration,
     state: Mutex<ManagerState>,
     listener: Mutex<Option<Listener>>,
 }
@@ -188,6 +193,8 @@ impl PackManager {
                 .iter()
                 .map(|host| (*host).to_string())
                 .collect(),
+            response_timeout: RESPONSE_TIMEOUT,
+            stream_idle_timeout: STREAM_IDLE_TIMEOUT,
             state: Mutex::new(ManagerState {
                 cache: SupportCache::default(),
                 active: None,
@@ -205,6 +212,17 @@ impl PackManager {
     /// Injectable host/mirror list; tests point this at loopback HTTP servers.
     pub fn with_hosts(mut self, hosts: Vec<String>) -> Self {
         self.hosts = hosts;
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_timeouts(
+        mut self,
+        response_timeout: Duration,
+        stream_idle_timeout: Duration,
+    ) -> Self {
+        self.response_timeout = response_timeout;
+        self.stream_idle_timeout = stream_idle_timeout;
         self
     }
 
@@ -713,16 +731,19 @@ impl PackManager {
             let client = network
                 .http_client_builder(&current)
                 .map_err(|_| DownloadFailure::Failed("tinyasr_pack_download_failed"))?
+                .connect_timeout(CONNECT_TIMEOUT)
                 .build()
                 .map_err(|_| DownloadFailure::Failed("tinyasr_pack_download_failed"))?;
-            let request = client.get(current.clone()).send();
+            let request =
+                tokio::time::timeout(self.response_timeout, client.get(current.clone()).send());
             let sent = tokio::select! {
                 biased;
                 _ = wait_cancel(context.cancel_rx) => return Err(DownloadFailure::Cancelled),
                 result = request => result,
             };
-            let response_value =
-                sent.map_err(|_| DownloadFailure::Failed("tinyasr_pack_download_failed"))?;
+            let response_value = sent
+                .map_err(|_| DownloadFailure::Failed("tinyasr_pack_download_failed"))?
+                .map_err(|_| DownloadFailure::Failed("tinyasr_pack_download_failed"))?;
             if response_value.status().is_redirection() {
                 let location = response_value
                     .headers()
@@ -754,7 +775,10 @@ impl PackManager {
             let next = tokio::select! {
                 biased;
                 _ = wait_cancel(context.cancel_rx) => return Err(DownloadFailure::Cancelled),
-                next = stream.next() => next,
+                next = tokio::time::timeout(self.stream_idle_timeout, stream.next()) => match next {
+                    Ok(next) => next,
+                    Err(_) => return Err(DownloadFailure::Failed("tinyasr_pack_download_failed")),
+                },
             };
             let Some(chunk) = next else { break };
             let bytes =

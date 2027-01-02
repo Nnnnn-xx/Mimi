@@ -600,6 +600,7 @@ impl TinyAsrClient {
 
     pub async fn clear_content(&self) -> u64 {
         let lifecycle = self.inner.lifecycle.lock().await;
+        let generation = self.inner.generation.load(Ordering::SeqCst);
         let content_generation = self
             .inner
             .content_generation
@@ -612,23 +613,37 @@ impl TinyAsrClient {
             .unwrap()
             .as_ref()
             .map_or(0, ProviderEventSender::advance_content_revision);
-        if let Some(worker) = lifecycle.worker.as_ref() {
-            let (ack, ack_rx) = tokio::sync::oneshot::channel();
-            let _ = tokio::time::timeout(CLEAR_TIMEOUT, async {
-                if worker
-                    .commands
-                    .send(Command::Clear {
-                        content_generation,
-                        ack,
-                    })
-                    .await
-                    .is_ok()
-                {
-                    let _ = ack_rx.await;
-                }
-            })
-            .await;
+        let cleared = match lifecycle.worker.as_ref() {
+            None => true,
+            Some(worker) => {
+                let (ack, ack_rx) = tokio::sync::oneshot::channel();
+                let delivered = tokio::time::timeout(CLEAR_TIMEOUT, async {
+                    if worker
+                        .commands
+                        .send(Command::Clear {
+                            content_generation,
+                            ack,
+                        })
+                        .await
+                        .is_ok()
+                    {
+                        ack_rx.await.is_ok()
+                    } else {
+                        false
+                    }
+                })
+                .await;
+                matches!(delivered, Ok(true))
+            }
+        };
+        if cleared || self.inner.generation.load(Ordering::SeqCst) != generation {
+            return revision;
         }
+        // An unconfirmed clear must never keep feeding the old session.
+        let weak = Arc::downgrade(&self.inner);
+        record_failure(&weak, generation, RECOGNITION_UNAVAILABLE);
+        drop(lifecycle);
+        self.disconnect().await;
         revision
     }
 
@@ -2042,6 +2057,45 @@ mod tests {
                 language,
             }
         );
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn unconfirmed_clear_fails_the_session_instead_of_feeding_the_old_one() {
+        let push_gate = TestGate::closed();
+        let backend = FakeBackend::gated(&["en"], false, Some(push_gate.clone()), None);
+        let runtime = fake_runtime(&backend);
+        let client = TinyAsrClient::with_runtime_for_test(SourceLanguage::English, runtime);
+        let (mut receiver, task) = connect_with_events(&client);
+        task.await.unwrap().unwrap();
+        assert_eq!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::SessionCreated
+        );
+
+        client.send_audio(&pcm(0.3)).await.unwrap();
+        wait_until(|| backend.stats.push_entered.load(Ordering::SeqCst) >= 1).await;
+
+        let clearing = client.clone();
+        let clear = tokio::spawn(async move { clearing.clear_content().await });
+        tokio::time::sleep(CLEAR_TIMEOUT + Duration::from_millis(100)).await;
+        push_gate.release();
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(5), clear)
+                .await
+                .unwrap()
+                .unwrap(),
+            1
+        );
+        assert!(matches!(
+            next_event(&mut receiver).await,
+            LiveTranslateServerEvent::Error { code, message }
+                if code == RECOGNITION_UNAVAILABLE && message == RECOGNITION_UNAVAILABLE
+        ));
+        assert!(matches!(
+            client.send_audio(&pcm(0.1)).await,
+            Err(RecognitionClientError::TinyAsr(label)) if label == RECOGNITION_UNAVAILABLE
+        ));
         client.disconnect().await;
     }
 

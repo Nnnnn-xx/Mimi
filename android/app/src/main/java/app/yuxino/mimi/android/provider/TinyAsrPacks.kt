@@ -6,6 +6,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class TinyAsrPackStatus {
     NOT_INSTALLED,
@@ -289,6 +290,10 @@ internal class TinyAsrPackController(
         onProgress: (TinyAsrPackEvent) -> Unit,
         onFinished: (TinyAsrPackEvent?, String?) -> Unit,
     ): TinyAsrDownloadCall {
+        if (!active.compareAndSet(false, true)) {
+            onFinished(null, "tinyasr_pack_download_busy")
+            return TinyAsrDownloadCall {}
+        }
         val lock = Any()
         var cancelled = false
         var handle: Long? = null
@@ -306,48 +311,53 @@ internal class TinyAsrPackController(
             if (!cancelled) onFinished(event, error)
         }
         executor.execute {
-            var ownedHandle: Long? = null
-            var settled = false
             try {
-                if (synchronized(lock) { cancelled }) return@execute
-                val network = networkSnapshot()
-                if (synchronized(lock) { cancelled }) return@execute
-                val created = exchange(JSONObject().put("operation", "tinyasr_prepare")
-                    .put("sourceLanguage", sourceLanguage)
-                    .put("network", network)
-                    .put("storageRoot", storageRoot)).getLong("handle")
-                ownedHandle = created
-                synchronized(lock) { handle = created }
-                while (!synchronized(lock) { cancelled }) {
-                    val state = exchange(JSONObject().put("operation", "tinyasr_poll").put("handle", created))
-                    val event = parseTinyAsrPackEvent(state.getJSONObject("event"))
-                    if (state.getBoolean("finished")) {
-                        settled = true
-                        deliverFinished(event, event.error)
-                        break
+                var ownedHandle: Long? = null
+                var settled = false
+                try {
+                    if (synchronized(lock) { cancelled }) return@execute
+                    val network = networkSnapshot()
+                    if (synchronized(lock) { cancelled }) return@execute
+                    val created = exchange(JSONObject().put("operation", "tinyasr_prepare")
+                        .put("sourceLanguage", sourceLanguage)
+                        .put("network", network)
+                        .put("storageRoot", storageRoot)).getLong("handle")
+                    ownedHandle = created
+                    synchronized(lock) { handle = created }
+                    while (!synchronized(lock) { cancelled }) {
+                        val state = exchange(JSONObject().put("operation", "tinyasr_poll").put("handle", created))
+                        val event = parseTinyAsrPackEvent(state.getJSONObject("event"))
+                        if (state.getBoolean("finished")) {
+                            settled = true
+                            deliverFinished(event, event.error)
+                            break
+                        }
+                        deliverProgress(event)
+                        sleep(100)
                     }
-                    deliverProgress(event)
-                    sleep(100)
+                } catch (error: Exception) {
+                    deliverFinished(null, tinyAsrErrorCode(error))
+                } finally {
+                    synchronized(lock) { handle = null }
+                    if (ownedHandle != null && !settled && cancelSentFor != ownedHandle) {
+                        cancelHandle(ownedHandle)
+                    }
                 }
-            } catch (error: Exception) {
-                deliverFinished(null, tinyAsrErrorCode(error))
             } finally {
-                synchronized(lock) { handle = null }
-                if (ownedHandle != null && !settled && cancelSentFor != ownedHandle) {
-                    cancelHandle(ownedHandle)
-                }
+                active.set(false)
             }
         }
         return TinyAsrDownloadCall {
             val current = synchronized(lock) { cancelled = true; handle }
             current?.let {
                 synchronized(lock) { cancelSentFor = it }
-                cancelHandle(it)
+                controlExecutor.execute { cancelHandle(it) }
             }
         }
     }
 
     private companion object {
+        val active = AtomicBoolean(false)
         val worker: Executor = Executors.newSingleThreadExecutor { action ->
             Thread(action, "mimi-tinyasr-pack").apply { isDaemon = true }
         }

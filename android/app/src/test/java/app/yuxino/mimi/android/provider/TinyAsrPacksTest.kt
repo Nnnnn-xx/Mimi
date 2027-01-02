@@ -299,7 +299,8 @@ class TinyAsrPacksTest {
                 "tinyasr_cancel" -> { assertEquals(44L, request.getLong("handle")); JSONObject() }
                 else -> error("unexpected operation")
             }
-        }, networkSnapshot = { JSONObject() }, executor = executor, sleep = {})
+        }, networkSnapshot = { JSONObject() }, executor = executor, sleep = {},
+            controlExecutor = Executor { it.run() })
         call = controller.download("en", { fail("cancelled progress delivered") }) { _, _ -> fail("cancelled finish delivered") }
         executor.task.run()
         assertEquals(listOf("tinyasr_prepare", "tinyasr_poll", "tinyasr_cancel"), operations)
@@ -320,11 +321,59 @@ class TinyAsrPacksTest {
                 "tinyasr_cancel" -> { assertEquals(45L, request.getLong("handle")); JSONObject() }
                 else -> error("unexpected operation")
             }
-        }, networkSnapshot = { JSONObject() }, executor = executor, sleep = { call.cancel() })
+        }, networkSnapshot = { JSONObject() }, executor = executor, sleep = { call.cancel() },
+            controlExecutor = Executor { it.run() })
         call = controller.download("en", progress::add) { _, _ -> fail("cancelled finish delivered") }
         executor.task.run()
         assertEquals(listOf("tinyasr_prepare", "tinyasr_poll", "tinyasr_cancel"), operations)
         assertEquals(1, progress.size)
+    }
+
+    @Test fun cancelRunsNativeCancelOnTheControlExecutorInsteadOfTheCaller() {
+        val control = QueuedExecutor()
+        val executor = QueuedExecutor()
+        val operations = mutableListOf<String>()
+        lateinit var call: TinyAsrDownloadCall
+        val controller = TinyAsrPackController("/data/files/models/tinyasr", exchange = { request ->
+            val operation = request.getString("operation")
+            operations += operation
+            when (operation) {
+                "tinyasr_prepare" -> JSONObject().put("handle", 46L)
+                "tinyasr_poll" -> {
+                    call.cancel()
+                    JSONObject().put("finished", true).put("event",
+                        event(status = "installed", downloaded = 1, total = 1))
+                }
+                "tinyasr_cancel" -> { assertEquals(46L, request.getLong("handle")); JSONObject() }
+                else -> error("unexpected operation")
+            }
+        }, networkSnapshot = { JSONObject() }, executor = executor, sleep = {},
+            controlExecutor = control)
+        call = controller.download("en", { fail("cancelled progress delivered") }) { _, _ -> fail("cancelled finish delivered") }
+        executor.task.run()
+        assertEquals(listOf("tinyasr_prepare", "tinyasr_poll"), operations)
+        control.task.run()
+        assertEquals(listOf("tinyasr_prepare", "tinyasr_poll", "tinyasr_cancel"), operations)
+    }
+
+    @Test fun secondDownloadReportsBusyWithoutBlockingBehindTheActiveOne() {
+        val firstExecutor = QueuedExecutor()
+        val first = TinyAsrPackController("/data/files/models/tinyasr",
+            exchange = { error("queued download crossed JNI") },
+            networkSnapshot = { JSONObject() }, executor = firstExecutor)
+        val firstCall = first.download("en", { fail("cancelled progress delivered") }) { _, _ -> fail("cancelled finish delivered") }
+        firstCall.cancel()
+        var busyError: String? = null
+        val second = TinyAsrPackController("/data/files/models/tinyasr",
+            exchange = { error("busy download crossed JNI") },
+            networkSnapshot = { error("busy download read network") },
+            executor = Executor { error("busy download was queued") })
+        second.download("zh", { fail("busy download delivered progress") }) { pack, error ->
+            assertNull(pack)
+            busyError = error
+        }
+        assertEquals("tinyasr_pack_download_busy", busyError)
+        firstExecutor.task.run()
     }
 
     @Test fun nativeCreationErrorIsReportedWithoutLeakingRawMessages() {

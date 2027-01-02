@@ -204,10 +204,27 @@ async fn serve_slow_first_chunk(files: HashMap<String, Vec<u8>>) -> (String, Joi
                         .as_bytes(),
                     )
                     .await;
-                let split = body.len().min(64);
+                let split = body.len().saturating_sub(1).min(64);
                 let _ = socket.write_all(&body[..split]).await;
                 tokio::time::sleep(Duration::from_secs(30)).await;
                 let _ = socket.write_all(&body[split..]).await;
+            });
+        }
+    });
+    (format!("http://{addr}"), handle)
+}
+
+async fn serve_silent() -> (String, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            tokio::spawn(async move {
+                let _ = request_path(&mut socket).await;
+                tokio::time::sleep(Duration::from_secs(30)).await;
             });
         }
     });
@@ -494,6 +511,37 @@ async fn mirror_failure_falls_back_and_reports_the_host_actually_used() {
     .unwrap();
     assert_eq!(metadata.host, expected_host);
     bad_server.abort();
+    good_server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stalled_hosts_time_out_and_fall_back_to_the_next_host() {
+    let (catalog, files, _, _) = test_catalog();
+    let (silent, silent_server) = serve_silent().await;
+    let (slow, slow_server) = serve_slow_first_chunk(files.clone()).await;
+    let (good, good_server) = serve_files(files).await;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("models").join("tinyasr");
+    let manager = Arc::new(
+        PackManager::with_catalog(&root, catalog)
+            .with_hosts(vec![silent, slow, good.clone()])
+            .with_timeouts(Duration::from_millis(150), Duration::from_millis(150)),
+    );
+    manager
+        .prepare_source(SourceLanguage::English, direct())
+        .await
+        .unwrap();
+    let installed = wait_for_support(&manager, |support| {
+        english_language(support).status == TinyAsrPackStatus::Installed
+    });
+    let expected_host = good.trim_start_matches("http://").to_string();
+    assert_eq!(
+        english_language(&installed).host.as_deref(),
+        Some(expected_host.as_str())
+    );
+    assert!(!staging_dir(&root, "en-es-it-pt").exists());
+    silent_server.abort();
+    slow_server.abort();
     good_server.abort();
 }
 

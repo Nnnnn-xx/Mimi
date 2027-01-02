@@ -289,6 +289,19 @@ fn support_snapshot_starts_not_installed_and_revision_tracks_pack_state() {
 }
 
 #[test]
+fn repeated_initialization_keeps_the_global_manager_and_its_staging() {
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    let root = first.path().join("models").join("tinyasr");
+    initialize_packs(root.clone()).unwrap();
+    let staging = root.join("staging").join("zh");
+    std::fs::create_dir_all(&staging).unwrap();
+    initialize_packs(second.path().join("models").join("tinyasr")).unwrap();
+    assert!(staging.exists());
+    assert_eq!(packs_manager().unwrap().storage_root(), root.as_path());
+}
+
+#[test]
 fn missing_pack_is_refused_explicitly_and_unmapped_languages_are_not_offered() {
     assert_eq!(
         validate_source(SourceLanguage::English, true),

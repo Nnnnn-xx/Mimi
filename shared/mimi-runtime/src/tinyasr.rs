@@ -739,9 +739,18 @@ fn fallback_cache() -> &'static Mutex<SupportCache> {
 }
 
 /// Inject the host storage root (`models/tinyasr/`) and enable the shared pack manager.
+/// Idempotent and serialized so only the global manager cleans stale staging.
 pub fn initialize_packs(storage_root: PathBuf) -> Result<(), String> {
+    let _guard = PACKS_INIT
+        .lock()
+        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?;
+    if PACKS_MANAGER.get().is_some() {
+        return Ok(());
+    }
     let manager = PackManager::new(storage_root);
-    let _ = PACKS_MANAGER.set(std::sync::Arc::new(manager));
+    PACKS_MANAGER
+        .set(std::sync::Arc::new(manager))
+        .map_err(|_| "tinyasr_pack_storage_unavailable".to_string())?;
     Ok(())
 }
 
@@ -750,6 +759,7 @@ pub fn packs_manager() -> Option<&'static std::sync::Arc<PackManager>> {
 }
 
 static PACKS_MANAGER: OnceLock<std::sync::Arc<PackManager>> = OnceLock::new();
+static PACKS_INIT: Mutex<()> = Mutex::new(());
 
 /// Complete support state and its revision, read under one lock.
 pub fn cached_with_revision() -> (TinyAsrSupport, u64) {
